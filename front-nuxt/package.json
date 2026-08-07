@@ -1,0 +1,26 @@
+{
+  "name": "front-nuxt",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "build": "nuxt build",
+    "dev": "nuxt dev",
+    "generate": "nuxt generate",
+    "preview": "nuxt preview",
+    "postinstall": "nuxt prepare"
+  },
+  "dependencies": {
+    "@nuxtjs/axios": "^5.13.6",
+    "@pinia/nuxt": "^1.0.1",
+    "@tdesign-vue-next/chat": "^0.6.0",
+    "nuxt": "^4.5.2",
+    "pinia": "^4.0.2",
+    "pinia-plugin-persistedstate": "^4.7.1",
+    "tdesign-vue-next": "^1.20.5",
+    "vue": "^3.5.40",
+    "vue-router": "^5.2.0"
+  },
+  "devDependencies": {
+    "@tdesign-vue-next/nuxt": "^0.2.2"
+  }
+}

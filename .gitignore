@@ -1,0 +1,110 @@
+# ===== Backend (Maven/Spring Boot) =====
+HELP.md
+target/
+back/target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+# ===== Frontend (Nuxt / React / Vite) =====
+# Nuxt dev/build outputs
+.output
+.data
+.nuxt
+.nitro
+.cache
+dist
+dist-ssr
+*.local
+front-nuxt/.output
+front-nuxt/.nuxt
+front-nuxt/dist
+front-nuxt-local/.output
+front-nuxt-local/.nuxt
+front-nuxt-local/dist
+front-react/dist
+front-react-local/dist
+
+# Node dependencies
+node_modules
+front-nuxt/node_modules
+front-nuxt-local/node_modules
+front-react/node_modules
+front-react-local/node_modules
+
+# ===== Logs =====
+logs
+*.log
+*.log.*
+back/logs/
+
+# ===== Local env files (严禁硬编码密钥) =====
+.env
+.env.*
+!.env.example
+application-local.yaml
+
+# ===== 项目约束：测试脚本必须 Git 忽略 =====
+back/src/main/resources/scripts/
+
+# ===== IDE / OS =====
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+*.iml
+**/*.iml
+
+### VS Code ###
+.vscode/*
+!.vscode/extensions.json
+
+### Fleet ###
+.fleet
+
+### OSX ###
+.DS_Store
+
+### Windows ###
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+### Sublime ###
+*.sublime-workspace
+*.sublime-project
+
+### Vim ###
+*.swp
+*.swo
+*~
+
+### Local data (本地版专用) =====
+data/
+*.db
+*.sqlite
+*.sqlite3
+*.zvec
+./data/
+
+.idea/
