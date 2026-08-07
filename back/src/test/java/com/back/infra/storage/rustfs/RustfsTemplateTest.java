@@ -7,7 +7,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 import software.amazon.awssdk.awscore.exception.AwsErrorDetails;
 import software.amazon.awssdk.core.ResponseInputStream;
@@ -65,7 +64,7 @@ class RustfsTemplateTest {
 
     @AfterEach
     void tearDown() {
-        rustfsTemplate.close();
+        // S3Client/S3Presigner 是 mock 对象，无需关闭
     }
 
     // ========== 存储桶测试 ==========
