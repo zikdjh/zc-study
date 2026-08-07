@@ -1,7 +1,6 @@
 package com.back.infra.storage.rustfs;
 
 import com.back.config.properties.StorageProperties;
-import com.back.spi.storage.FileStorageService;
 import com.back.spi.storage.dto.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -11,6 +10,7 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.apache.ApacheHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.model.*;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
@@ -19,14 +19,17 @@ import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignReques
 import java.io.ByteArrayInputStream;
 import java.io.InputStream;
 import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
 @Slf4j
 @RequiredArgsConstructor
-public class RustfsTemplate implements FileStorageService {
+public class RustfsTemplate {
 
     private final S3Client s3Client;
     private final S3Presigner s3Presigner;
@@ -44,12 +47,17 @@ public class RustfsTemplate implements FileStorageService {
     }
 
     public static S3Presigner buildS3Presigner(StorageProperties.Rustfs rustfs) {
-        return S3Presigner.builder()
+        S3Presigner.Builder builder = S3Presigner.builder()
                 .endpointOverride(URI.create(rustfs.getEndpoint()))
                 .region(Region.of(rustfs.getRegion()))
                 .credentialsProvider(() -> software.amazon.awssdk.auth.credentials.AwsBasicCredentials.create(
-                        rustfs.getAccessKey(), rustfs.getSecretKey()))
-                .build();
+                        rustfs.getAccessKey(), rustfs.getSecretKey()));
+        if (Boolean.TRUE.equals(rustfs.getPathStyleAccess())) {
+            builder.serviceConfiguration(S3Configuration.builder()
+                    .pathStyleAccessEnabled(true)
+                    .build());
+        }
+        return builder.build();
     }
 
     private StorageProperties.Rustfs rustfs() {
@@ -58,17 +66,19 @@ public class RustfsTemplate implements FileStorageService {
 
     private String buildFileUrl(String bucket, String objectKey) {
         StorageProperties.Rustfs r = rustfs();
+        String encodedKey = Arrays.stream(objectKey.split("/", -1))
+                .map(s -> URLEncoder.encode(s, StandardCharsets.UTF_8))
+                .collect(Collectors.joining("/"));
         if (r.getPathStyleAccess()) {
-            return r.getEndpoint() + "/" + bucket + "/" + objectKey;
+            return r.getEndpoint() + "/" + bucket + "/" + encodedKey;
         }
         String host = r.getEndpoint().replace("http://", "").replace("https://", "");
         String scheme = r.getEndpoint().startsWith("https") ? "https://" : "http://";
-        return scheme + bucket + "." + host + "/" + objectKey;
+        return scheme + bucket + "." + host + "/" + encodedKey;
     }
 
     // ========== 存储桶操作 ==========
 
-    @Override
     public Boolean bucketExists(String bucket) {
         try {
             HeadBucketRequest request = HeadBucketRequest.builder().bucket(bucket).build();
@@ -85,7 +95,6 @@ public class RustfsTemplate implements FileStorageService {
         }
     }
 
-    @Override
     public Boolean createBucket(String bucket) {
         try {
             if (Boolean.TRUE.equals(bucketExists(bucket))) {
@@ -105,7 +114,6 @@ public class RustfsTemplate implements FileStorageService {
         }
     }
 
-    @Override
     public Boolean deleteBucket(String bucket) {
         try {
             DeleteBucketRequest request = DeleteBucketRequest.builder().bucket(bucket).build();
@@ -118,7 +126,6 @@ public class RustfsTemplate implements FileStorageService {
         }
     }
 
-    @Override
     public List<String> listBuckets() {
         try {
             ListBucketsResponse resp = s3Client.listBuckets();
@@ -131,8 +138,10 @@ public class RustfsTemplate implements FileStorageService {
 
     // ========== 简单上传/下载 ==========
 
-    @Override
     public StorageUploadResult upload(String bucket, String objectKey, InputStream inputStream, Long contentLength, String contentType) {
+        if (contentLength == null) {
+            throw new IllegalArgumentException("contentLength must not be null");
+        }
         try {
             PutObjectRequest.Builder reqBuilder = PutObjectRequest.builder()
                     .bucket(bucket)
@@ -157,12 +166,10 @@ public class RustfsTemplate implements FileStorageService {
         }
     }
 
-    @Override
     public StorageUploadResult upload(String bucket, String objectKey, byte[] content, String contentType) {
         return upload(bucket, objectKey, new ByteArrayInputStream(content), (long) content.length, contentType);
     }
 
-    @Override
     public StorageDownloadResult download(String bucket, String objectKey) {
         try {
             GetObjectRequest request = GetObjectRequest.builder()
@@ -187,8 +194,10 @@ public class RustfsTemplate implements FileStorageService {
         }
     }
 
-    @Override
     public StorageDownloadResult downloadRange(String bucket, String objectKey, Long rangeStart, Long rangeEnd) {
+        if (rangeStart == null) {
+            throw new IllegalArgumentException("rangeStart must not be null");
+        }
         try {
             String range = "bytes=" + rangeStart + "-" + (rangeEnd != null ? String.valueOf(rangeEnd) : "");
             GetObjectRequest request = GetObjectRequest.builder()
@@ -216,7 +225,6 @@ public class RustfsTemplate implements FileStorageService {
         }
     }
 
-    @Override
     public Boolean deleteObject(String bucket, String objectKey) {
         try {
             DeleteObjectRequest request = DeleteObjectRequest.builder()
@@ -231,7 +239,6 @@ public class RustfsTemplate implements FileStorageService {
         }
     }
 
-    @Override
     public Boolean objectExists(String bucket, String objectKey) {
         try {
             HeadObjectRequest request = HeadObjectRequest.builder()
@@ -253,7 +260,6 @@ public class RustfsTemplate implements FileStorageService {
 
     // ========== 分片上传 ==========
 
-    @Override
     public MultipartInitResult initMultipartUpload(String bucket, String objectKey, String contentType) {
         try {
             CreateMultipartUploadRequest.Builder reqBuilder = CreateMultipartUploadRequest.builder()
@@ -275,7 +281,6 @@ public class RustfsTemplate implements FileStorageService {
         }
     }
 
-    @Override
     public MultipartPartResult uploadPart(String bucket, String objectKey, String uploadId, Integer partNumber,
                                         InputStream inputStream, Long partSize) {
         try {
@@ -298,7 +303,6 @@ public class RustfsTemplate implements FileStorageService {
         }
     }
 
-    @Override
     public StorageUploadResult completeMultipartUpload(String bucket, String objectKey, String uploadId,
                                                        List<MultipartPartResult> parts) {
         try {
@@ -334,7 +338,6 @@ public class RustfsTemplate implements FileStorageService {
         }
     }
 
-    @Override
     public Boolean abortMultipartUpload(String bucket, String objectKey, String uploadId) {
         try {
             AbortMultipartUploadRequest request = AbortMultipartUploadRequest.builder()
@@ -352,14 +355,8 @@ public class RustfsTemplate implements FileStorageService {
         }
     }
 
-    @Override
     public List<Integer> listUploadedParts(String bucket, String objectKey, String uploadId) {
         try {
-            ListPartsRequest request = ListPartsRequest.builder()
-                    .bucket(bucket)
-                    .key(objectKey)
-                    .uploadId(uploadId)
-                    .build();
             List<Integer> result = new ArrayList<>();
             ListPartsResponse resp;
             Integer partNumberMarker = null;
@@ -387,8 +384,10 @@ public class RustfsTemplate implements FileStorageService {
 
     // ========== 预签名 URL ==========
 
-    @Override
     public String generatePresignedUploadUrl(String bucket, String objectKey, Long expireSeconds) {
+        if (expireSeconds == null || expireSeconds <= 0) {
+            throw new IllegalArgumentException("expireSeconds must be positive");
+        }
         try {
             PutObjectRequest objectRequest = PutObjectRequest.builder()
                     .bucket(bucket)
@@ -405,8 +404,10 @@ public class RustfsTemplate implements FileStorageService {
         }
     }
 
-    @Override
     public String generatePresignedDownloadUrl(String bucket, String objectKey, Long expireSeconds) {
+        if (expireSeconds == null || expireSeconds <= 0) {
+            throw new IllegalArgumentException("expireSeconds must be positive");
+        }
         try {
             GetObjectRequest objectRequest = GetObjectRequest.builder()
                     .bucket(bucket)
@@ -420,19 +421,6 @@ public class RustfsTemplate implements FileStorageService {
         } catch (Exception e) {
             log.error("Generate presigned download url failed: bucket={}, key={}, msg={}", bucket, objectKey, e.getMessage());
             throw new RuntimeException("Generate presigned download url failed: " + e.getMessage(), e);
-        }
-    }
-
-    public void close() {
-        try {
-            if (s3Client != null) {
-                s3Client.close();
-            }
-            if (s3Presigner != null) {
-                s3Presigner.close();
-            }
-        } catch (Exception e) {
-            log.warn("Close rustfs client error: {}", e.getMessage());
         }
     }
 }

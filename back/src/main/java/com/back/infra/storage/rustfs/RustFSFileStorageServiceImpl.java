@@ -4,7 +4,7 @@ import com.back.spi.storage.FileStorageService;
 import com.back.spi.storage.dto.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.annotation.Primary;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
@@ -13,9 +13,9 @@ import java.util.List;
 
 @Slf4j
 @Service
-@Primary
 @RequiredArgsConstructor
 @Profile("!local")
+@ConditionalOnBean(RustfsTemplate.class)
 public class RustFSFileStorageServiceImpl implements FileStorageService {
 
     private final RustfsTemplate rustfsTemplate;

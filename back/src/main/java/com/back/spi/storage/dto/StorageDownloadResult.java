@@ -3,6 +3,7 @@ package com.back.spi.storage.dto;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
 
 import java.io.InputStream;
@@ -11,6 +12,7 @@ import java.io.InputStream;
 @Builder
 @NoArgsConstructor
 @AllArgsConstructor
+@EqualsAndHashCode(exclude = "inputStream")
 public class StorageDownloadResult {
 
     private String bucket;
