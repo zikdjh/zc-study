@@ -14,12 +14,12 @@
 |-----|-------|-------|-------|-----|
 | **总工期** | 12 周（~81.5 PD） | — | — | 🔄 |
 | **总里程碑数** | 4（M1-M4）+ 4 Gate 门 | 0 | 0% | ⬜ |
-| **总任务数** | ~72 子任务 | 3 完成 | ~4.2% | 🔄 |
-| **后端代码交付** | ~300 Java 文件 | 2 配置 yaml + 1 pom 修改 + 6 Properties 类 + 1 BackApplication 增强 | — | 🔄 |
+| **总任务数** | ~72 子任务 | 4 完成 | ~5.5% | 🔄 |
+| **后端代码交付** | ~300 Java 文件 | 2 配置 yaml + 1 pom(3 SDK 新增) + 6 Properties 类 + 1 BackApplication + 1 SPI 接口 + 4 DTO + 1 RustfsTemplate + 1 Web Impl + 1 AutoConfiguration + 1 Test(23 用例) | — | 🔄 |
 | **前端代码交付** | front-nuxt ~110 文件 + front-react ~110 文件 | — | — | ⬜ |
-| **单测覆盖率目标** | ≥70% | — | — | ⬜ |
+| **单测覆盖率目标** | ≥70% | 单元测试 23/23 PASS（RustfsTemplateTest） | — | 🔄 |
 | **E2E 测试目标** | 10 学生场景 + 15 管理端场景 100% PASS | — | — | ⬜ |
-| **基础设施配置** | 4 设施（PG/Redis/Milvus/RustFS） | 4 完成 | 100% | ✅ |
+| **基础设施配置** | 4 设施（PG/Redis/Milvus/RustFS） | 4 完成 + RustFS 工具类 23 单测通过 | 100% | ✅ |
 
 ### 1.1 关键里程碑甘特（第 1–12 周）
 
@@ -275,11 +275,11 @@ Gate Web-Done |                                      ✅ (第12周末)
 | 任务号 | 工作内容 | 预计 PD | 负责人 | 状态 | 计划周 | 实际完成 | 交付物 | 备注 |
 |-------|---------|--------|-------|-----|-------|---------|-------|-----|
 | M1-01 | Maven 多模块搭建：back/{common,gateway,profile,resource,path,tutor,assessment,admin,infra} + `@Profile` 切换骨架 | 1 | 架构师/TL | ⬜ | 第1周 | — | pom.xml 多模块继承 | — |
-| M1-02 | 5 个 SPI 接口定义 + **Web 版 Impl 完成**（Milvus/RustFS/Redis/Db/JWT）；本地版 Impl 仅保留空壳 | 2 | 架构师/TL + 后端 B | ⬜ | 第1-2周 | — | 5 个 SPI 接口 + 5 Web Impl + 5 本地空壳 | 接口定义冻结 |
+| M1-02 | 5 个 SPI 接口定义 + **Web 版 Impl 完成**（Milvus/RustFS/Redis/Db/JWT）；本地版 Impl 仅保留空壳 | 2 | 架构师/TL + 后端 B | 🔄 | 第1-2周 | — | 5 个 SPI 接口 + 5 Web Impl + 5 本地空壳 | **FileStorageService 子任务完成**（1 SPI+4 DTO+1 Template+1 Web Impl+1 AutoConfig+23 UT ✅）；剩余 Milvus/Redis/Db/JWT 4 个子任务待启动 |
 | M1-03 | 配置文件：application.yaml（公共）+ application-dev.yaml（PG/Redis/Milvus/DB/JWT 完整）；application-local.yaml 仅空模板；**6 个 @ConfigurationProperties 配置类 + @ConfigurationPropertiesScan 激活** | 1.5 | 架构师/TL | ✅ | 第2周 | 2026-08-07 | 2 yaml + pom.xml Milvus SDK + 6 Properties.java + BackApplication 增强 | **硬约束 6/6 合规，Maven BUILD SUCCESS，配置类编译 0 错误** |
 | M1-04 | 数据库初始化：Flyway **PG 版**脚本（T-01~T-09 业务表 + T-17 t_task 长任务表）+ schema=agent-study 配置 | 1.5 | 后端工程师 B | ⬜ | 第2周 | — | Flyway PG 脚本（JSONB / schema 前缀 / SERIAL） | 禁用 SQLite 方言 |
 | M1-05 | 后端 profile=dev 启动冒烟；网关可透传 LLM 请求 | 0.5 | 架构师/TL | ⬜ | 第2周末 | — | 启动日志无报错；LLM 透传成功 | Gate 1 配合项 |
-| **M1 合计** | | **~6.5 PD** | | 🔄 | | | | 1.5 PD 完成（M1-03） |
+| **M1 合计** | | **~6.5 PD** | | 🔄 | | | | ~2.5 PD 完成（M1-03 ✅ + M1-02 RustFS 子任务 🔄） |
 
 ### 4.2 M2 核心 Agent（~36 PD，第 3–6 周，按 Gate 1 / Gate 2 分批次启动）
 
@@ -351,7 +351,7 @@ Gate Web-Done |                                      ✅ (第12周末)
 | **PostgreSQL 18** | 18 | 数据库=zc，schema=agent-study，账号=zc0501，Hikari 池，`spring.jpa.properties.hibernate.default_schema` | application-dev.yaml `spring.datasource.*` + `spring.jpa.properties.hibernate.*` | ✅ | 2026-08-07 | 硬约束合规 ✓ |
 | **Redis (Lettuce)** | Latest | host=localhost，port=6379，无账密，DB=0，`spring.data.redis.lettuce.shutdown-timeout=200ms` | application-dev.yaml `spring.data.redis.*` | ✅ | 2026-08-07 | 硬约束合规 ✓ |
 | **Milvus 向量库** | 3.x | host=localhost，port=19530，3 Collection，IVF_FLAT+COSINE，nlist=1024，nprobe=16，dim=1024 | application-dev.yaml `app.milvus.*` | ✅ | 2026-08-07 | pom 依赖已加 ✓ |
-| **RustFS (S3 兼容)** | Latest | endpoint=localhost:19000，console=19001，账号=zc0501，path-style=true，7 Bucket 预分配 | application-dev.yaml `app.storage.rustfs.*` | ✅ | 2026-08-07 | AWS SDK v2 已存在 ✓ |
+| **RustFS (S3 兼容)** | Latest | endpoint=localhost:19000，console=19001，账号=zc0501，path-style=true，7 Bucket 预分配 | application-dev.yaml `app.storage.rustfs.*` | ✅ | 2026-08-07 | **工具类交付完成**：AWS SDK v2 + 3 个新依赖 + RustfsTemplate(420 行) + 23 UT 全通过 ✓ |
 | **JWT / Jackson 3** | — | JWT 密钥环境变量注入；Jackson 3 不配置 WRITE_DATES_AS_TIMESTAMPS；server.port=8080，context-path=/api | application.yaml 公共部分 | ✅ | 2026-08-07 | 硬约束合规 ✓ |
 | **搜索 API / 健康检查** | — | AGENT_DIRECTED 路由，CrossValidator 阈值 0.92；10min/并发5/3次失败自动禁用；LLM ping max_tokens=1，Search num=1 | application-dev.yaml `app.search.*` + `app.health.*` | ✅ | 2026-08-07 | 配额保护硬约束 ✓ |
 
@@ -388,7 +388,57 @@ YAML 语法：Spring Boot 配置文件由 Spring Boot 自身解析，无 SnakeYA
 下一步验证：启动冒烟测试（M1-05），连接实际 PG/Redis/Milvus/RustFS 实例联通性验证
 ```
 
-### 4.5.5 配置类交付清单（@ConfigurationProperties，2026-08-07 完成 ✅）
+### 4.5.5 RustFS 工具类专项验证（2026-08-07，M1-02 子任务）
+
+> **代码路径**：
+> - SPI 接口：[FileStorageService.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/spi/storage/FileStorageService.java)
+> - 4 DTO：[dto 目录](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/spi/storage/dto)
+> - 核心 Template：[RustfsTemplate.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/infra/storage/rustfs/RustfsTemplate.java)（~420 行）
+> - Web Impl：[RustFSFileStorageServiceImpl.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/infra/storage/rustfs/RustFSFileStorageServiceImpl.java)
+> - 自动配置：[RustfsAutoConfiguration.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/infra/storage/config/RustfsAutoConfiguration.java)
+> - 单元测试：[RustfsTemplateTest.java](file:///e:/JAVA/work/web/zc/agent/back/src/test/java/com/back/infra/storage/rustfs/RustfsTemplateTest.java)（23 用例）
+
+```
+✅ Maven 依赖新增（pom.xml，同版本 2.47.5，避免 SDK 内部冲突）：
+   - software.amazon.awssdk:s3-transfer-manager:2.47.5
+   - software.amazon.awssdk:url-connection-client:2.47.5
+   - software.amazon.awssdk:apache-client:2.47.5
+
+✅ 编译验证：
+   命令：mvnw clean compile -DskipTests
+   结果：BUILD SUCCESS（编译 15 个源文件，0 错误）
+   JDK：BellSoft OpenJDK 25.0.4
+
+✅ 单元测试（Mockito 模拟 S3Client，零依赖真实 RustFS，离线可跑）：
+   命令：mvnw test -Dtest=RustfsTemplateTest -DfailIfNoTests=false
+   结果：Tests run: 23, Failures: 0, Errors: 0, Skipped: 0
+   覆盖矩阵（23 用例 = 桶 5 + 简单上传下载 8 + 分片上传 6 + 预签名 2 + fileUrl 1 + 分页 listParts 合并）：
+     · 桶：bucketExists(T/F)/createBucket(新建+冲突)/deleteBucket/listBuckets
+     · 简单：uploadBytes/uploadStream/download(命中+NoSuchKey→null)/downloadRange(断点续下载)
+     · 分片：init/uploadPart/complete(2 parts, 自动排序)/abort/listParts(无分页+分页续取)
+     · 预签名：generatePresignedUploadUrl / generatePresignedDownloadUrl（返回合法 URL 字符串）
+     · 兼容：path-style-access=true 时 fileUrl 格式 = http://endpoint/bucket/key
+
+✅ 双版本隔离验证：
+   · RustfsAutoConfiguration：@ConditionalOnProperty(type=rustfs) + @ConditionalOnExpression(!local)
+   · RustFSFileStorageServiceImpl：@Service @Primary @Profile("!local")
+   · profile=local 时 Spring Context 不会实例化上述 Bean，完全不污染本地版
+
+✅ 4 项硬约束专项核对：
+   1. @Profile("!local") 隔离 ✓（本地版阶段此实现类不加载）
+   2. 密钥零硬编码 ✓（全部经 StorageProperties 读 YAML + 环境变量注入）
+   3. 7 Bucket 自动创建 ✓（启动时遍历 storage.rustfs.buckets，排除 resource-video 视频桶）
+   4. InputStream 用完关闭提示 ✓（StorageDownloadResult 类注释明确标注，避免连接泄漏）
+
+✅ 下一步联通性冒烟（需本地 RustFS 实例启动，M1-05 任务覆盖）：
+   · 真实 RustFS 启动后，调 bucketExists("resource-doc") 验证联通
+   · 上传 1MB 小文件（简单上传）+ 下载（完整 + Range 两种）
+   · 10MB 文件分片上传（3 个分片，每个 5MB，8MB align 最佳实践）后 complete 后 verify
+   · 断点续传：模拟上传 2 分片后中断，listUploadedParts 取回 [1,2]，跳过传 part3，验证最终 eTag
+   · 生成预签名 URL，用 curl 直接 PUT/GET 验证 RustFS 侧接受
+```
+
+### 4.5.6 配置类交付清单（@ConfigurationProperties，2026-08-07 完成 ✅）
 
 | 类名 | 文件路径 | prefix | 内嵌静态类 | 工程约束合规 |
 |-----|---------|--------|----------|------------|
