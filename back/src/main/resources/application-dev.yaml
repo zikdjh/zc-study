@@ -1,0 +1,149 @@
+# ============================================================
+# Web 版 Dev Profile（PostgreSQL + Redis + Milvus + RustFS）
+# 适用范围：profile=dev，第 1–12 周 Web 版开发联调环境
+# 敏感信息：通过环境变量覆盖，严禁提交真实密钥到 Git
+# ============================================================
+spring:
+  config:
+    activate:
+      on-profile: dev
+
+  # ============ PostgreSQL 18 配置 ============
+  datasource:
+    url: jdbc:postgresql://${PG_HOST:localhost}:${PG_PORT:5432}/${PG_DATABASE:zc}?currentSchema=${PG_SCHEMA:agent-study}&useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai
+    username: ${PG_USERNAME:zc0501}
+    password: ${PG_PASSWORD:zc@qq.com0501}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+      connection-timeout: 30000
+      idle-timeout: 600000
+      max-lifetime: 1800000
+
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    show-sql: false
+    properties:
+      hibernate:
+        # 硬约束：必须通过 default_schema 配置，不用 spring.jpa.hibernate.default-schema
+        default_schema: ${PG_SCHEMA:agent-study}
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+        jdbc:
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+
+  # ============ Redis 配置（Lettuce 连接池） ============
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+      timeout: 5000ms
+      # 硬约束：lettuce.shutdown-timeout 顶层属性，不用嵌套 shutdown.timeout
+      lettuce:
+        shutdown-timeout: 200ms
+        pool:
+          max-active: 16
+          max-idle: 8
+          min-idle: 4
+          max-wait: 3000ms
+
+# ============ Milvus 3.0 向量库配置（Web 版专用，默认无账密） ============
+app.milvus:
+  host: ${MILVUS_HOST:localhost}
+  port: ${MILVUS_PORT:19530}
+  username: ${MILVUS_USERNAME:}
+  password: ${MILVUS_PASSWORD:}
+  collection:
+    student-profile: student_profile_vec
+    knowledge-point: knowledge_point_vec
+    resource: resource_vec
+  vector-dim: 1024
+  index-type: IVF_FLAT
+  metric-type: COSINE
+  nlist: 1024
+  nprobe: 16
+
+# ============ RustFS / S3 兼容文件存储配置 ============
+# RustFS：端口 19000=S3 API，19001=Web 控制台
+app.storage:
+  type: rustfs
+  rustfs:
+    endpoint: http://${RUSTFS_HOST:localhost}:${RUSTFS_PORT:19000}
+    access-key: ${RUSTFS_ACCESS_KEY:zc0501}
+    secret-key: ${RUSTFS_SECRET_KEY:zc@qq.com0501}
+    region: us-east-1
+    path-style-access: true
+    buckets:
+      resource-doc: resource-doc
+      resource-mindmap: resource-mindmap
+      resource-quiz: resource-quiz
+      resource-reading: resource-reading
+      resource-code: resource-code
+      user-avatar: user-avatar
+      temp-file: temp-file
+
+# ============ 搜索 API 配置（Web 版专用，密钥通过环境变量注入） ============
+app.search:
+  # 路由策略：AGENT_DIRECTED，主引擎 AnySearch；非主引擎需显式覆盖
+  routing-strategy: AGENT_DIRECTED
+  primary-engine: ANYSEARCH
+  # 交叉验证：至少 2 引擎一致才采信（防幻觉硬约束）
+  cross-validate:
+    enabled: true
+    min-agree-count: 2
+    cosine-threshold: 0.92
+  engines:
+    anysearch:
+      enabled: true
+      base-url: ${ANYSEARCH_BASE_URL:https://api.anysearch.com}
+      api-key: ${ANYSEARCH_API_KEY:}
+    bocha:
+      enabled: true
+      base-url: ${BOCHA_BASE_URL:https://api.bocha.ai}
+      api-key: ${BOCHA_API_KEY:}
+    doubao:
+      enabled: true
+      base-url: ${DOUBAO_SEARCH_BASE_URL:https://aquasearch.volces.com}
+      ak: ${DOUBAO_AK:}
+      sk: ${DOUBAO_SK:}
+    tavily:
+      enabled: true
+      base-url: ${TAVILY_BASE_URL:https://api.tavily.com}
+      api-key: ${TAVILY_API_KEY:}
+
+# ============ 健康检查配置 ============
+app.health:
+  check-enabled: true
+  # 每 10 分钟检测，并发度 5，连续 3 次失败触发自动禁用
+  interval-minutes: 10
+  concurrency: 5
+  fail-threshold: 3
+  # LLM 用 max_tokens=1 "ping"，Search 用 num=1 "test"（配额保护硬约束）
+  llm-ping-max-tokens: 1
+  search-test-num: 1
+  # 健康数据保留 30 天
+  retain-days: 30
+
+# ============ 日志配置 ============
+logging:
+  level:
+    root: INFO
+    com.back: DEBUG
+    org.springframework.security: DEBUG
+    org.hibernate.SQL: DEBUG
+    io.milvus: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{36} - %msg%n"
+  file:
+    name: ./logs/agent-study-dev.log
+  logback:
+    rollingpolicy:
+      max-file-size: 50MB
+      max-history: 30

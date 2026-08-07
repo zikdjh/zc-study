@@ -1,0 +1,32 @@
+spring:
+  application:
+    name: agent-study
+  profiles:
+    active: dev
+
+server:
+  port: 8080
+  servlet:
+    context-path: /api
+  compression:
+    enabled: true
+    mime-types: application/json,application/xml,text/html,text/xml,text/plain
+
+# ============ 公共配置（所有 profile 共用） ============
+# Jackson 3（不配置 WRITE_DATES_AS_TIMESTAMPS，Jackson 3 已删除该特性）
+spring.jackson:
+  default-property-inclusion: non_null
+  time-zone: Asia/Shanghai
+
+# JWT 配置（密钥通过环境变量注入，严禁硬编码）
+app.jwt:
+  secret: ${APP_JWT_SECRET:change-me-please-change-me-please-change-me-123456}
+  access-token-expire-minutes: 120
+  refresh-token-expire-days: 7
+  issuer: agent-study
+
+# 应用通用配置
+app.common:
+  vector-dim: 1024
+  timezone: Asia/Shanghai
+  locale: zh_CN
