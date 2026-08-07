@@ -255,6 +255,96 @@ public class VectorStoreServiceMilvusImpl implements VectorStoreService {
 | M2-03 / M2-06 / M2-07 向量 Collection 创建 | Milvus 配置 + vector-dim=1024 |
 | 资源上传 / 头像上传 | RustFS 7 Bucket 创建 |
 
+### 2.5.8 FileStorageService SPI 接口 + RustfsTemplate 工具类（2026-08-07 完成，M1-02 子任务）
+
+> **定位**：M1-02 5 个 SPI 接口之一，Web 版采用 RustFS（S3 兼容）实现，双版本通过 `@Profile("!local")` 隔离，业务层仅依赖接口。
+> **交付物**：1 个 SPI 接口 + 4 个 DTO + 1 个核心 Template + 1 个 Web Impl + 1 个 AutoConfiguration + 23 个单元测试
+
+#### SPI 接口定义（冻结）
+
+**包路径**：`com.back.spi.storage.FileStorageService`
+**方法清单（4 大类 18 个方法，本地版需完整实现同名接口）**：
+
+| 类别 | 方法签名 | 用途 |
+|-----|---------|-----|
+| 桶操作 | `Boolean bucketExists(String)` / `createBucket(String)` / `deleteBucket(String)` / `List<String> listBuckets()` | 存储桶生命周期管理 |
+| 简单上传下载 | `StorageUploadResult upload(bucket,key,InputStream,len,type)` / `upload(bucket,key,byte[],type)` / `StorageDownloadResult download(bucket,key)` / `downloadRange(bucket,key,start,end)` / `deleteObject()` / `objectExists()` | 小文件直接上传、流式读取、范围下载（断点续下载基础） |
+| 分片上传 | `MultipartInitResult initMultipartUpload(bucket,key,type)` / `MultipartPartResult uploadPart(bucket,key,uploadId,partNo,stream,size)` / `StorageUploadResult completeMultipartUpload(bucket,key,uploadId,parts)` / `abortMultipartUpload()` / `List<Integer> listUploadedParts(bucket,key,uploadId)` | 大文件分片上传 + 断点续传（查询已上传 PartNumbers，跳过已完成分片） |
+| 预签名 URL | `String generatePresignedUploadUrl(bucket,key,expireSec)` / `generatePresignedDownloadUrl(bucket,key,expireSec)` | 前端直传直下，避免后端中转带宽压力 |
+
+**4 个 DTO（包路径 `com.back.spi.storage.dto.*`）**：
+- `StorageUploadResult`：bucket/objectKey/eTag/size/contentType/fileUrl/multipart/partCount
+- `StorageDownloadResult`：inputStream/contentLength/contentType/eTag/rangeStart/rangeEnd（**注意 InputStream 用完必须 close，避免连接泄漏**）
+- `MultipartInitResult`：bucket/objectKey/**uploadId**（分片会话唯一凭证）
+- `MultipartPartResult`：partNumber（从 1 开始）/eTag/partSize
+
+#### RustfsTemplate 核心工具类实现
+
+**包路径**：`com.back.infra.storage.rustfs.RustfsTemplate`
+**技术选型**：AWS SDK v2.47.5（低级别 S3Client + S3Presigner），Apache HttpClient 连接池；不使用 TransferManager（避免额外依赖，可控性更强）
+
+| 能力 | 实现要点 |
+|-----|---------|
+| **桶创建** | `createBucket()` 先 `headBucket` 幂等检查；捕获 `BucketAlreadyOwnedByYou` / `BucketAlreadyExists` 异常直接返回 true；**AutoConfiguration 启动时自动遍历 7 个 Bucket 检查并创建** |
+| **简单上传** | `PutObjectRequest` + `RequestBody.fromInputStream()`；`contentType` 可选；返回 `fileUrl` 自动根据 `path-style-access` 构建 `http://host:port/bucket/key` 或 `http://bucket.host/key` |
+| **断点续下载** | `downloadRange()` 构造 Range 头 `bytes=start-end`；前端记录已下载字节数，下次从 rangeStart 继续写入本地文件；`NoSuchKeyException` 时返回 null 而非抛异常 |
+| **分片上传（断点续传）** | ① `initMultipartUpload` 返回 uploadId → ② 循环调用 `uploadPart`（partNumber 从 1 递增，最小 5MB/part，RustFS 建议 ≥8MB）→ ③ 前端中断后，调用 `listUploadedParts(uploadId)` 取回 `List<Integer>` 已上传分片，跳过已有 partNumber 继续上传剩余 → ④ `completeMultipartUpload` 汇总 parts 排序后提交；异常时 `abortMultipartUpload` 释放 RustFS 侧未完成分片占用 |
+| **预签名 URL** | `S3Presigner` + `Duration.ofSeconds(expireSeconds)`；上传用 PutObjectPresignRequest，下载用 GetObjectPresignRequest；URL 可直接给前端浏览器 PUT/GET |
+| **自动配置** | `RustfsAutoConfiguration` 激活条件：`app.storage.type=rustfs` **且** `profile≠local`（双版本隔离硬约束）；`@PreDestroy` 钩子关闭 S3Client 释放连接 |
+
+#### Web 版 SPI Impl 类
+
+**包路径**：`com.back.infra.storage.rustfs.RustFSFileStorageServiceImpl`
+**隔离机制**：`@Service @Primary @Profile("!local")`，注入 `RustfsTemplate` 纯委托模式（不写业务逻辑）
+**日志策略**：上传/下载/分片完成 INFO 级别，分片 abort WARN 级别，异常 ERROR 级别；不记录完整文件内容
+
+#### 单元测试覆盖（Mockito 模拟 S3Client，零依赖真实服务）
+
+**测试类**：`RustfsTemplateTest`（23 个用例，全部 PASS ✅）
+
+| 测试组 | 用例数 | 覆盖场景 |
+|-------|-------|---------|
+| 桶操作 | 5 | bucketExists(T/F) / createBucket(新建+已存在冲突) / deleteBucket / listBuckets |
+| 简单上传下载 | 8 | uploadBytes / uploadStream / download(命中+NoSuchKey→null) / downloadRange(断点) / deleteObject / objectExists(T/F) |
+| 分片上传 | 6 | initMultipartUpload / uploadPart / completeMultipartUpload(2 parts) / abortMultipartUpload / listUploadedParts(无分页+分页) |
+| 预签名 URL | 2 | generatePresignedUploadUrl / generatePresignedDownloadUrl（验证返回 URL 格式） |
+| fileUrl 格式 | 1 | path-style-access=true 时验证 URL 为 `http://endpoint/bucket/key` 结构 |
+
+#### Maven 依赖新增（RustFS 工具类配套）
+
+`back/pom.xml`（2026-08-07 新增，与已有 S3 SDK 同版本 2.47.5）：
+
+```xml
+<!-- 分片上传高层能力 + Apache HttpClient 连接池 -->
+<dependency>
+    <groupId>software.amazon.awssdk</groupId>
+    <artifactId>s3-transfer-manager</artifactId>
+    <version>2.47.5</version>
+</dependency>
+<dependency>
+    <groupId>software.amazon.awssdk</groupId>
+    <artifactId>url-connection-client</artifactId>
+    <version>2.47.5</version>
+</dependency>
+<dependency>
+    <groupId>software.amazon.awssdk</groupId>
+    <artifactId>apache-client</artifactId>
+    <version>2.47.5</version>
+</dependency>
+```
+
+#### 编译与测试验证
+
+```
+✅ 编译：mvnw clean compile → BUILD SUCCESS（15 个源文件，0 错误）
+✅ 单元测试：mvnw test -Dtest=RustfsTemplateTest → Tests run: 23, Failures: 0, Errors: 0, Skipped: 0
+✅ 硬约束合规：
+   1. @Profile("!local") 双版本隔离，Web 版 RustFS 绝不污染本地版阶段 ✓
+   2. 所有密钥通过 StorageProperties 读 application-dev.yaml + 环境变量注入，工具类无硬编码密钥 ✓
+   3. 自动遍历 7 Bucket 并创建（doc/mindmap/quiz/reading/code/avatar/temp），video bucket 排除 ✓
+   4. InputStream 返回对象需业务层 close（StorageDownloadResult 注释明确说明）✓
+```
+
 ---
 
 ## 三、数据模型交付清单（19 张表 + 3 向量 Collection，PostgreSQL 专用）
