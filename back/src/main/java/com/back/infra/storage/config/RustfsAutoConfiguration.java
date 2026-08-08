@@ -8,7 +8,6 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.context.annotation.Profile;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
@@ -16,7 +15,6 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 @Configuration
 @RequiredArgsConstructor
 @EnableConfigurationProperties(StorageProperties.class)
-@Profile("!local")
 @ConditionalOnProperty(prefix = "app.storage", name = "type", havingValue = "rustfs")
 public class RustfsAutoConfiguration {
 

@@ -30,7 +30,7 @@
               placeholder="请输入邮箱账号"
               size="large"
               clearable
-              :prefix-icon="UserIcon"
+              prefix-icon="user"
             />
           </t-form-item>
 
@@ -40,7 +40,7 @@
               type="password"
               placeholder="请输入密码"
               size="large"
-              :prefix-icon="LockIcon"
+              prefix-icon="lock-on"
               @keydown.enter="onSubmit"
             />
           </t-form-item>
@@ -88,7 +88,6 @@
 
 <script setup lang="ts">
 import type { FormInstanceFunctions, FormRule } from 'tdesign-vue-next'
-import { UserIcon, LockOnIcon } from 'tdesign-vue-next/es/next/icon'
 import { MessagePlugin } from 'tdesign-vue-next'
 import type { UserInfo, UserRole } from '~/types'
 
@@ -118,9 +117,6 @@ const rules: Record<string, FormRule[]> = {
     { min: 6, message: '密码长度至少 6 位', type: 'warning' },
   ],
 }
-
-const UserIcon = UserIcon
-const LockIcon = LockOnIcon
 
 /**
  * 登录提交（当前 Mock：根据邮箱后缀/名称返回角色）

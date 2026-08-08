@@ -37,6 +37,18 @@ spring:
         order_inserts: true
         order_updates: true
 
+  # ============ Flyway 迁移管理（Web 版 PG 专用）============
+  # 管理端 5 张表（t_model_service / t_model_key / t_channel_health / t_test_task / t_audit_log
+  # + t_search_global_config）通过 Flyway 版本化管理
+  flyway:
+    enabled: true
+    schemas: ${PG_SCHEMA:agent-study}
+    default-schema: ${PG_SCHEMA:agent-study}
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    out-of-order: false
+    encoding: UTF-8
+
   # ============ Redis 配置（Lettuce 连接池） ============
   data:
     redis:
@@ -89,34 +101,14 @@ app.storage:
       user-avatar: user-avatar
       temp-file: temp-file
 
-# ============ 搜索 API 配置（Web 版专用，密钥通过环境变量注入） ============
-app.search:
-  # 路由策略：AGENT_DIRECTED，主引擎 AnySearch；非主引擎需显式覆盖
-  routing-strategy: AGENT_DIRECTED
-  primary-engine: ANYSEARCH
-  # 交叉验证：至少 2 引擎一致才采信（防幻觉硬约束）
-  cross-validate:
-    enabled: true
-    min-agree-count: 2
-    cosine-threshold: 0.92
-  engines:
-    anysearch:
-      enabled: true
-      base-url: ${ANYSEARCH_BASE_URL:https://api.anysearch.com}
-      api-key: ${ANYSEARCH_API_KEY:}
-    bocha:
-      enabled: true
-      base-url: ${BOCHA_BASE_URL:https://api.bocha.ai}
-      api-key: ${BOCHA_API_KEY:}
-    doubao:
-      enabled: true
-      base-url: ${DOUBAO_SEARCH_BASE_URL:https://aquasearch.volces.com}
-      ak: ${DOUBAO_AK:}
-      sk: ${DOUBAO_SK:}
-    tavily:
-      enabled: true
-      base-url: ${TAVILY_BASE_URL:https://api.tavily.com}
-      api-key: ${TAVILY_API_KEY:}
+# ============ 搜索 API 配置【已迁移到数据字典，本处仅作为开发/联调期文档参考】============
+# ⚠️ 说明：profile=dev/prod 不再读取 app.search，唯一真相源是数据字典：
+#    搜索引擎渠道 → t_model_service（service_group='SEARCH'，protocol=ANYSEARCH/BOCHA/DOUBAO/TAVILY）
+#    全局参数     → t_search_global_config（单例表 id=1：路由策略/主引擎/交叉验证）
+#    API Key      → t_model_key.api_key_cipher（AES-256-GCM 加密，ENC: 前缀）
+#    Doubao AK/SK → t_model_service.extra_config JSONB：{"ak":"...","sk":"..."}
+#
+# Flyway V1__A0_init_model_service_tables.sql 已预置 4 条默认渠道，管理员在管理端填入密钥即可生效
 
 # ============ 健康检查配置 ============
 app.health:
