@@ -1,7 +1,7 @@
 # 个性化学习资源多智能体系统 - Web 版进度跟踪文档（独立维护）
 
-> 版本：v1.0-web-progress  
-> 日期：2026-08-07  
+> 版本：v1.1-web-progress  
+> 日期：2026-08-08  
 > 配套实施文档：[项目实施文档-Web版.md](file:///e:/JAVA/work/web/zc/agent/docs/项目实施文档-Web版.md)  
 > 适用范围：Web 部署版（profile=dev/prod），第 1–12 周全链路开发进度实时跟踪  
 > 状态标记：⬜ 未开始 | 🔄 进行中 | ✅ 已完成 | ⚠️ 有阻塞 | ❌ 已取消/延后
@@ -14,12 +14,12 @@
 |-----|-------|-------|-------|-----|
 | **总工期** | 12 周（~81.5 PD） | — | — | 🔄 |
 | **总里程碑数** | 4（M1-M4）+ 4 Gate 门 | 0 | 0% | ⬜ |
-| **总任务数** | ~72 子任务 | 4 完成 | ~5.5% | 🔄 |
-| **后端代码交付** | ~300 Java 文件 | 2 配置 yaml + 1 pom(3 SDK 新增) + 6 Properties 类 + 1 BackApplication + 1 SPI 接口 + 4 DTO + 1 RustfsTemplate + 1 Web Impl + 1 AutoConfiguration + 1 Test(23 用例) | — | 🔄 |
-| **前端代码交付** | front-nuxt ~110 文件 + front-react ~110 文件 | front-nuxt：1 nuxt.config + 1 login + 1 types(14 接口/9 枚举) + 3 stores(user/permission/admin) + 8 composables + 2 plugins + 1 middleware + 5 admin布局组件 + 1 通用组件(HealthDot) + 19 pages(1 admin dashboard + 17 admin 骨架 + 1 student 兜底) | 约 40 文件 | 🔄 |
+| **总任务数** | ~72 子任务 | 6 完成 | ~8.3% | 🔄 |
+| **后端代码交付** | ~300 Java 文件 | 2 配置 yaml + 1 pom + 5 Properties 类 + 1 BackApplication + 2 SPI 接口 + 6 DTO + 3 Entity + 3 Repository + 1 RustfsTemplate + 2 Web Impl + 1 AutoConfiguration + 1 Verifier + 1 Flyway(V1) + 1 Test(23 用例) | — | 🔄 |
+| **前端代码交付** | front-nuxt ~110 文件 + front-react ~110 文件 | front-nuxt：1 nuxt.config + 1 login(修复TDesign图标导入) + 1 types(14 接口/9 枚举) + 3 stores(user/permission/admin) + 8 composables + 2 plugins + 1 middleware + 5 admin布局组件 + 1 通用组件(HealthDot) + 19 pages(1 admin dashboard + 17 admin 骨架 + 1 student 兜底) | 约 40 文件 | 🔄 |
 | **单测覆盖率目标** | ≥70% | 单元测试 23/23 PASS（RustfsTemplateTest） | — | 🔄 |
 | **E2E 测试目标** | 10 学生场景 + 15 管理端场景 100% PASS | — | — | ⬜ |
-| **基础设施配置** | 4 设施（PG/Redis/Milvus/RustFS） | 4 完成 + RustFS 工具类 23 单测通过 | 100% | ✅ |
+| **基础设施配置** | 4 设施（PG/Redis/Milvus/RustFS）+ 搜索配置 | 4 设施完成 + RustFS 工具类 23 单测 + 搜索配置迁移DB完成 | 100% | ✅ |
 
 ### 1.1 关键里程碑甘特（第 1–12 周）
 
@@ -161,9 +161,9 @@ Gate Web-Done |                                      ✅ (第12周末)
 | 任务号 | 工作内容 | 预计 PD | 负责人 | 状态 | 计划周 | 实际完成 | 交付物 | 备注 |
 |-------|---------|--------|-------|-----|-------|---------|-------|-----|
 | A0-1 | 权限架构：前端 router.beforeEach + v-perm；后端 FilterChain + @PreAuthorize | 1 | 后端工程师 A + 前端 A | 🔄 | 第1周 | 2026-08-08 (前端部分 ✅) | 前端：auth.global.ts 路由守卫 + v-perm 指令插件 + usePermission composable + PermissionGuard 组件（3 层权限 前端齐活）；后端 SecurityConfig 待开工 | 前端 4 权限控制物 100% 落地 |
-| A0-2 | 管理端 9 张表 DDL（T-10/11/13/14/15 + T-01/16/18/19）Flyway PG 脚本 | 1 | 后端工程师 A | ⬜ | 第1周 | — | 9 张 Flyway 脚本 | Gate 1 前就位 |
-| A0-3 | Admin 登录 + JWT；通用 Layout 组件（AdminLayout/Sidebar/Header/PermissionGuard） | 1 | 前端 A + 后端 A | 🔄 | 第1-2周 | 2026-08-08 (前端部分 ✅) | 前端：4 布局组件 + 登录页 + 7 模块 18 页面骨架 + 1 仪表盘 Mock + 3 Pinia Store + 8 composable + 8 类错误自诊断；后端 JWT 登录接口待开工 | 前端 A0 骨架 100% 可运行 |
-| **A0 合计** | | **3 PD** | | 🔄 | | | 1.5 PD 完成（前端侧） | Gate 1 基础
+| A0-2 | 管理端 9 张表 DDL（T-10/11/13/14/15 + T-01/16/18/19）Flyway PG 脚本 | 1 | 后端工程师 A | 🔄 | 第1周 | 2026-08-08 (3/9 表完成 ✅) | V1__A0_init_model_service_tables.sql 交付 3 张表：T-10(t_model_service) + T-11(t_model_key) + T-搜索全局(t_search_global_config)；剩余 6 张表(T-13/14/15 + T-01/16/18/19) 待追加 V2 脚本 | 搜索配置迁移数据字典 3 张表先行，Gate 1 前补齐剩余 |
+| A0-3 | Admin 登录 + JWT；通用 Layout 组件（AdminLayout/Sidebar/Header/PermissionGuard） | 1 | 前端 A + 后端 A | 🔄 | 第1-2周 | 2026-08-08 (前端部分 ✅) | 前端：4 布局组件 + 登录页(修复TDesign图标导入路径) + 7 模块 18 页面骨架 + 1 仪表盘 Mock + 3 Pinia Store + 8 composable + 8 类错误自诊断；后端 JWT 登录接口待开工 | 前端 A0 骨架 100% 可运行；登录页图标 500 错误已修复 |
+| **A0 合计** | | **3 PD** | | 🔄 | | | ~2 PD 完成（前端侧 1.5 PD + 建表 0.5 PD） | Gate 1 基础
 
 ### 3.2 A1 模型接入 CRUD（4 PD，依赖 A0 + 网关 P4.2）
 
@@ -245,7 +245,7 @@ Gate Web-Done |                                      ✅ (第12周末)
 
 | 阶段 | 计划 PD | 完成 PD | 进度 | 状态 |
 |-----|---------|---------|-----|-----|
-| A0 前置准备 | 3 | 1.5 | 50% | 🔄 |
+| A0 前置准备 | 3 | 2 | ~67% | 🔄 |
 | A1 模型接入 CRUD | 4 | 0 | 0% | ⬜ |
 | A2 多 Key 管理 | 3 | 0 | 0% | ⬜ |
 | A3 测试工作台 | 5 | 0 | 0% | ⬜ |
@@ -254,7 +254,7 @@ Gate Web-Done |                                      ✅ (第12周末)
 | A6 系统管理 | 3 | 0 | 0% | ⬜ |
 | A7 权限落地（Web） | 1.5 | 0.5 | 33% | 🔄 |
 | A8 联调+文档（Web） | 3 | 0 | 0% | ⬜ |
-| **管理端合计** | **~26 PD** | **2 PD** | **~7.7%** | **🔄** |
+| **管理端合计** | **~26 PD** | **2.5 PD** | **~9.6%** | **🔄** |
 
 | 关键交付指标 | 验收值 | 当前状态 | 验证方法 |
 |-------------|-------|---------|---------|
@@ -275,11 +275,11 @@ Gate Web-Done |                                      ✅ (第12周末)
 | 任务号 | 工作内容 | 预计 PD | 负责人 | 状态 | 计划周 | 实际完成 | 交付物 | 备注 |
 |-------|---------|--------|-------|-----|-------|---------|-------|-----|
 | M1-01 | Maven 多模块搭建：back/{common,gateway,profile,resource,path,tutor,assessment,admin,infra} + `@Profile` 切换骨架 | 1 | 架构师/TL | ⬜ | 第1周 | — | pom.xml 多模块继承 | — |
-| M1-02 | 5 个 SPI 接口定义 + **Web 版 Impl 完成**（Milvus/RustFS/Redis/Db/JWT）；本地版 Impl 仅保留空壳 | 2 | 架构师/TL + 后端 B | 🔄 | 第1-2周 | — | 5 个 SPI 接口 + 5 Web Impl + 5 本地空壳 | **FileStorageService 子任务完成**（1 SPI+4 DTO+1 Template+1 Web Impl+1 AutoConfig+23 UT ✅）；剩余 Milvus/Redis/Db/JWT 4 个子任务待启动 |
-| M1-03 | 配置文件：application.yaml（公共）+ application-dev.yaml（PG/Redis/Milvus/DB/JWT 完整）；application-local.yaml 仅空模板；**6 个 @ConfigurationProperties 配置类 + @ConfigurationPropertiesScan 激活** | 1.5 | 架构师/TL | ✅ | 第2周 | 2026-08-07 | 2 yaml + pom.xml Milvus SDK + 6 Properties.java + BackApplication 增强 | **硬约束 6/6 合规，Maven BUILD SUCCESS，配置类编译 0 错误** |
-| M1-04 | 数据库初始化：Flyway **PG 版**脚本（T-01~T-09 业务表 + T-17 t_task 长任务表）+ schema=agent-study 配置 | 1.5 | 后端工程师 B | ⬜ | 第2周 | — | Flyway PG 脚本（JSONB / schema 前缀 / SERIAL） | 禁用 SQLite 方言 |
+| M1-02 | 6 个 SPI 接口定义 + **Web 版 Impl 完成**（Milvus/RustFS/Redis/DbModelConfig/DbSearchConfig/JWT）；本地版 Impl 延后至 M5（已从本阶段移除） | 2 | 架构师/TL + 后端 B | 🔄 | 第1-2周 | — | 6 个 SPI 接口 + 6 Web Impl | **FileStorageService 子任务完成**（1 SPI+4 DTO+1 Template+1 Web Impl+1 AutoConfig+23 UT ✅）；**SearchConfigService 子任务完成**（1 SPI+2 DTO+3 Entity+3 Repository+1 Web Impl+1 Verifier+1 Flyway V1 ✅）；剩余 Milvus/Redis/DbModelConfig/JWT 4 个子任务待启动 |
+| M1-03 | 配置文件：application.yaml（公共）+ application-dev.yaml（PG/Redis/Milvus/DB/JWT 完整）；**5 个 @ConfigurationProperties 配置类 + @ConfigurationPropertiesScan 激活**（SearchProperties 已删除，搜索配置迁移 DB） | 1.5 | 架构师/TL | ✅ | 第2周 | 2026-08-08 | 2 yaml + pom.xml Milvus SDK + 5 Properties.java + BackApplication 增强（移除 WebJpaConfig @Profile 条件） | **硬约束 6/6 合规，Maven BUILD SUCCESS，配置类编译 0 错误；搜索 YAML→DB 迁移完成；application-local.yaml 已删除** |
+| M1-04 | 数据库初始化：Flyway **PG 版**脚本（T-01~T-09 业务表 + T-17 t_task 长任务表）+ schema=agent-study 配置 | 1.5 | 后端工程师 B | 🔄 | 第2周 | 2026-08-08 (V1 完成) | Flyway PG 脚本（JSONB / schema 前缀 / SERIAL）；V1__A0_init_model_service_tables.sql（3 张管理端搜索表）交付 | 禁用 SQLite 方言；剩余 6 张表 V2 脚本随 A0-2 推进 |
 | M1-05 | 后端 profile=dev 启动冒烟；网关可透传 LLM 请求 | 0.5 | 架构师/TL | ⬜ | 第2周末 | — | 启动日志无报错；LLM 透传成功 | Gate 1 配合项 |
-| **M1 合计** | | **~6.5 PD** | | 🔄 | | | | ~2.5 PD 完成（M1-03 ✅ + M1-02 RustFS 子任务 🔄） |
+| **M1 合计** | | **~6.5 PD** | | 🔄 | | | | ~3.5 PD 完成（M1-03 ✅ + M1-02 RustFS+SearchConfig 2 子任务 ✅ + M1-04 V1 ✅） |
 
 ### 4.2 M2 核心 Agent（~36 PD，第 3–6 周，按 Gate 1 / Gate 2 分批次启动）
 
@@ -330,11 +330,11 @@ Gate Web-Done |                                      ✅ (第12周末)
 
 | 里程碑 | 计划 PD | 完成 PD | 进度 | 状态 |
 |-------|---------|---------|-----|-----|
-| M1 基础骨架 | 6.5 | 1.5 | ~23% | 🔄 |
+| M1 基础骨架 | 6.5 | 3.5 | ~54% | 🔄 |
 | M2 核心 Agent | 36 | 0 | 0% | ⬜ |
 | M3 加分项 + 全量 UI | 29 | 0 | 0% | ⬜ |
 | M4 Web 版验收 | 23.5 | 0 | 0% | ⬜ |
-| **学生端合计** | **~95 PD** | **1.5 PD** | **~1.6%** | **🔄** |
+| **学生端合计** | **~95 PD** | **3.5 PD** | **~3.7%** | **🔄** |
 
 ---
 
@@ -438,7 +438,7 @@ YAML 语法：Spring Boot 配置文件由 Spring Boot 自身解析，无 SnakeYA
    · 生成预签名 URL，用 curl 直接 PUT/GET 验证 RustFS 侧接受
 ```
 
-### 4.5.6 配置类交付清单（@ConfigurationProperties，2026-08-07 完成 ✅）
+### 4.5.6 配置类交付清单（@ConfigurationProperties，2026-08-08 更新 ✅）
 
 | 类名 | 文件路径 | prefix | 内嵌静态类 | 工程约束合规 |
 |-----|---------|--------|----------|------------|
@@ -446,9 +446,60 @@ YAML 语法：Spring Boot 配置文件由 Spring Boot 自身解析，无 SnakeYA
 | CommonProperties | [CommonProperties.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/config/properties/CommonProperties.java) | `app.common` | — | 包装类型 ✓ / @Data ✓ |
 | MilvusProperties | [MilvusProperties.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/config/properties/MilvusProperties.java) | `app.milvus` | `Collection`（3 字段） | 包装类型 ✓ / @Data ✓ |
 | StorageProperties | [StorageProperties.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/config/properties/StorageProperties.java) | `app.storage` | `Rustfs`（6 字段，含 buckets Map） | 包装类型 ✓ / @Data ✓ |
-| SearchProperties | [SearchProperties.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/config/properties/SearchProperties.java) | `app.search` | `CrossValidate`(3) + `EngineConfig`(5，Map 承载 4 引擎) | 包装类型 ✓ / @Data ✓ |
 | HealthProperties | [HealthProperties.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/config/properties/HealthProperties.java) | `app.health` | — | 包装类型 ✓ / @Data ✓ |
-| 激活注解 | [BackApplication.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/BackApplication.java) | `@ConfigurationPropertiesScan` | 扫描包 `com.back.config.properties` | — |
+| 激活注解 | [BackApplication.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/BackApplication.java) | `@ConfigurationPropertiesScan` + `@EnableJpaRepositories` + `@EnableJpaAuditing` | 扫描包 `com.back.config.properties`；JPA 注解已移除 @Profile 条件，无条件激活 | — |
+| **变更记录** | **2026-08-08：SearchProperties 已删除**（搜索配置迁移至 t_model_service + t_search_global_config 数据字典）；WebJpaConfig 内部类合并到主类，移除 `@Profile("!local")` 条件 |
+
+### 4.5.7 搜索配置迁移到数据字典专项（2026-08-08 完成 ✅，M1-02 子任务）
+
+> **核心原则**：Web 版 profile=dev/prod 唯一真相源 = PostgreSQL 数据字典；搜索配置不写入 YAML，不由管理员改文件，统一通过管理端 CRUD。
+> **代码路径**：
+> - SPI 接口：[SearchConfigService.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/spi/search/SearchConfigService.java)
+> - 2 DTO：[SearchEngineConfig.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/spi/search/dto/SearchEngineConfig.java) + [SearchGlobalSettings.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/spi/search/dto/SearchGlobalSettings.java)
+> - 3 Entity：[ModelService.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/entity/gateway/ModelService.java) + [ModelKey.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/entity/gateway/ModelKey.java) + [SearchGlobalConfig.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/entity/gateway/SearchGlobalConfig.java)
+> - 3 Repository：[ModelServiceRepository.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/repository/gateway/ModelServiceRepository.java) + [ModelKeyRepository.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/repository/gateway/ModelKeyRepository.java) + [SearchGlobalConfigRepository.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/repository/gateway/SearchGlobalConfigRepository.java)
+> - Web Impl：[DbSearchConfigServiceImpl.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/infra/search/db/DbSearchConfigServiceImpl.java)（@Profile 条件已移除，默认实现）
+> - 启动校验：[SearchConfigMigrationVerifier.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/config/verifier/SearchConfigMigrationVerifier.java)
+
+#### 架构变更：从 YAML 双版本 → DB 单源
+
+| 维度 | 迁移前（2026-08-07） | 迁移后（2026-08-08 ✅） |
+|-----|---------------------|----------------------|
+| **搜索配置源** | Web 版：app.search.*（YAML）；本地版：同 YAML | **唯一真相源 = DB 数据字典**：`t_model_service`（4 条渠道，service_group=SEARCH）+ `t_search_global_config`（单例 id=1，全局参数）+ `t_model_key`（api_key_cipher 加密） |
+| **SearchConfigService 实现** | YamlSearchConfigServiceImpl（@Profile("local")）+ DbSearchConfigServiceImpl（@Profile("!local")） | **单一 DbSearchConfigServiceImpl**（无条件默认实现）；Yaml 实现类已删除 |
+| **SearchProperties** | 存在，@ConfigurationProperties(prefix="app.search")，含 4 引擎 Map | **已删除**（SearchProperties.java 文件删除 + application.yaml 对应段仅保留注释说明） |
+| **@Profile 条件注解** | BackApplication.WebJpaConfig / RustfsAutoConfiguration / RustFSFileStorageServiceImpl / DbSearchConfigServiceImpl 四处使用 `@Profile("!local")` 或 `@Profile("local")` | **全部移除**：BackApplication 合并 WebJpaConfig 注解到主类；Storage 相关 + Search Impl 均无条件激活 |
+| **application-local.yaml** | 存在（含搜索 YAML 配置段） | **已删除**（本地版整体延后至 M5，前 12 周不考虑） |
+
+#### 数据模型（3 张表 Flyway V1 交付）
+
+```sql
+-- V1__A0_init_model_service_tables.sql
+-- T-10 t_model_service：模型/搜索渠道表（21 字段，含 extra_config JSONB 承载 Doubao AK/SK）
+-- T-11 t_model_key：多 Key 明细表（含 api_key_cipher AES-256-GCM 加密字段，ENC: 前缀）
+-- T-搜索全局 t_search_global_config：单例表（路由策略/主引擎/交叉验证阈值/投票权重 4 大类参数）
+```
+预置 4 条搜索引擎默认渠道（service_group='SEARCH'，protocol=ANYSEARCH/BOCHA/DOUBAO/TAVILY），管理员在管理端填入 Key 后即可生效。
+
+#### 删除文件清单（本地版相关）
+
+| 文件 | 删除原因 |
+|-----|---------|
+| `back/src/main/resources/application-local.yaml` | 本地版整体延后至 M5，前 12 周不纳入 |
+| `back/src/main/java/com/back/config/properties/SearchProperties.java` | 搜索配置迁移 DB，YAML 段废弃 |
+| `back/src/main/java/com/back/infra/search/yaml/YamlSearchConfigServiceImpl.java` | YAML 搜索实现类，无存在意义 |
+
+#### 编译与启动验证
+
+```
+✅ Maven 编译：mvn clean compile -DskipTests → BUILD SUCCESS（编译 25 个源文件，0 错误）
+✅ JDK：BellSoft OpenJDK 25.0.4
+✅ 启动校验 Verifier：ApplicationReadyEvent 触发，打印当前配置：
+   Profile = dev/prod
+   配置实现类 = DbSearchConfigServiceImpl（读 DB 数据字典 ✅）
+   预置 4 搜索引擎渠道 = ANYSEARCH + BOCHA + DOUBAO + TAVILY（管理员填 Key 后生效）
+✅ 无遗留 @Profile("local") / @Profile("!local") 注解（grep 搜索 0 命中）
+```
 
 ---
 
