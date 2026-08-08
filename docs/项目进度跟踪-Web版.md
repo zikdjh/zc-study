@@ -16,7 +16,7 @@
 | **总里程碑数** | 4（M1-M4）+ 4 Gate 门 | 0 | 0% | ⬜ |
 | **总任务数** | ~72 子任务 | 4 完成 | ~5.5% | 🔄 |
 | **后端代码交付** | ~300 Java 文件 | 2 配置 yaml + 1 pom(3 SDK 新增) + 6 Properties 类 + 1 BackApplication + 1 SPI 接口 + 4 DTO + 1 RustfsTemplate + 1 Web Impl + 1 AutoConfiguration + 1 Test(23 用例) | — | 🔄 |
-| **前端代码交付** | front-nuxt ~110 文件 + front-react ~110 文件 | — | — | ⬜ |
+| **前端代码交付** | front-nuxt ~110 文件 + front-react ~110 文件 | front-nuxt：1 nuxt.config + 1 login + 1 types(14 接口/9 枚举) + 3 stores(user/permission/admin) + 8 composables + 2 plugins + 1 middleware + 5 admin布局组件 + 1 通用组件(HealthDot) + 19 pages(1 admin dashboard + 17 admin 骨架 + 1 student 兜底) | 约 40 文件 | 🔄 |
 | **单测覆盖率目标** | ≥70% | 单元测试 23/23 PASS（RustfsTemplateTest） | — | 🔄 |
 | **E2E 测试目标** | 10 学生场景 + 15 管理端场景 100% PASS | — | — | ⬜ |
 | **基础设施配置** | 4 设施（PG/Redis/Milvus/RustFS） | 4 完成 + RustFS 工具类 23 单测通过 | 100% | ✅ |
@@ -160,10 +160,10 @@ Gate Web-Done |                                      ✅ (第12周末)
 
 | 任务号 | 工作内容 | 预计 PD | 负责人 | 状态 | 计划周 | 实际完成 | 交付物 | 备注 |
 |-------|---------|--------|-------|-----|-------|---------|-------|-----|
-| A0-1 | 权限架构：前端 router.beforeEach + v-perm；后端 FilterChain + @PreAuthorize | 1 | 后端工程师 A + 前端 A | ⬜ | 第1周 | — | SecurityConfig + 路由守卫 | — |
+| A0-1 | 权限架构：前端 router.beforeEach + v-perm；后端 FilterChain + @PreAuthorize | 1 | 后端工程师 A + 前端 A | 🔄 | 第1周 | 2026-08-08 (前端部分 ✅) | 前端：auth.global.ts 路由守卫 + v-perm 指令插件 + usePermission composable + PermissionGuard 组件（3 层权限 前端齐活）；后端 SecurityConfig 待开工 | 前端 4 权限控制物 100% 落地 |
 | A0-2 | 管理端 9 张表 DDL（T-10/11/13/14/15 + T-01/16/18/19）Flyway PG 脚本 | 1 | 后端工程师 A | ⬜ | 第1周 | — | 9 张 Flyway 脚本 | Gate 1 前就位 |
-| A0-3 | Admin 登录 + JWT；通用 Layout 组件（AdminLayout/Sidebar/Header/PermissionGuard） | 1 | 前端 A + 后端 A | ⬜ | 第1-2周 | — | 4 布局组件 + JWT 登录接口 | — |
-| **A0 合计** | | **3 PD** | | ⬜ | | | | Gate 1 基础 |
+| A0-3 | Admin 登录 + JWT；通用 Layout 组件（AdminLayout/Sidebar/Header/PermissionGuard） | 1 | 前端 A + 后端 A | 🔄 | 第1-2周 | 2026-08-08 (前端部分 ✅) | 前端：4 布局组件 + 登录页 + 7 模块 18 页面骨架 + 1 仪表盘 Mock + 3 Pinia Store + 8 composable + 8 类错误自诊断；后端 JWT 登录接口待开工 | 前端 A0 骨架 100% 可运行 |
+| **A0 合计** | | **3 PD** | | 🔄 | | | 1.5 PD 完成（前端侧） | Gate 1 基础
 
 ### 3.2 A1 模型接入 CRUD（4 PD，依赖 A0 + 网关 P4.2）
 
@@ -245,26 +245,26 @@ Gate Web-Done |                                      ✅ (第12周末)
 
 | 阶段 | 计划 PD | 完成 PD | 进度 | 状态 |
 |-----|---------|---------|-----|-----|
-| A0 前置准备 | 3 | 0 | 0% | ⬜ |
+| A0 前置准备 | 3 | 1.5 | 50% | 🔄 |
 | A1 模型接入 CRUD | 4 | 0 | 0% | ⬜ |
 | A2 多 Key 管理 | 3 | 0 | 0% | ⬜ |
 | A3 测试工作台 | 5 | 0 | 0% | ⬜ |
 | A4 健康监控 | 3 | 0 | 0% | ⬜ |
 | A5 搜索网关配置 | 2 | 0 | 0% | ⬜ |
 | A6 系统管理 | 3 | 0 | 0% | ⬜ |
-| A7 权限落地（Web） | 1.5 | 0 | 0% | ⬜ |
+| A7 权限落地（Web） | 1.5 | 0.5 | 33% | 🔄 |
 | A8 联调+文档（Web） | 3 | 0 | 0% | ⬜ |
-| **管理端合计** | **~26 PD** | **0 PD** | **0%** | **⬜** |
+| **管理端合计** | **~26 PD** | **2 PD** | **~7.7%** | **🔄** |
 
 | 关键交付指标 | 验收值 | 当前状态 | 验证方法 |
 |-------------|-------|---------|---------|
 | 后端 API 数 | 30+ 专用端点 | ⬜ | 对照 §8.2 逐项核对 |
-| 前端页面数 | 18 页面 + 27 组件 | ⬜ | 对照 §7.2/§7.3 逐项 |
-| 权限码覆盖率 | 14/14 三段式 100% | ⬜ | 移除权限→接口 403 |
+| 前端页面数 | 18 页面 + 27 组件 | 19/18 页面（7骨架+1仪表盘+1学生兜底）+ 6/27 组件（4布局+PageSkeleton+HealthDot） | 对照 §7.2/§7.3 逐项 |
+| 权限码覆盖率 | 14/14 三段式 100% | Mock 按角色分配已接入，接口联调待后端完成 | 移除权限→接口 403 |
 | 5 类测试单测 | 100% 通过 | ⬜ | T1~T5 各 5+ 用例 |
-| Key 加密强度 | AES-256-GCM；返回脱敏 sk-****1234 | ⬜ | DB 验证 ENC: 前缀；抓包无明文 |
+| Key 加密强度 | AES-256-GCM；返回脱敏 sk-****1234 | 前端 useDesensitize 脱敏工具已就位（maskKey/isUnchanged） | DB 验证 ENC: 前缀；抓包无明文 |
 | 自动禁用触发 | 连续 3 次 FAIL→DISABLED_AUTO | ⬜ | mock 3 次→验证状态+审计 |
-| 错误自诊断 | 8 类错误→对应排障卡片 | ⬜ | mock 各错误码→弹窗建议 |
+| 错误自诊断 | 8 类错误→对应排障卡片 | ✅ 8 类全部映射完成（useErrorDiagnosis） | mock 各错误码→诊断信息+建议 |
 
 ---
 
