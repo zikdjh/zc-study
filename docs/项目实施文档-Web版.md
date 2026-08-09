@@ -220,7 +220,7 @@ back/src/main/resources/
 ### 2.5.6 @ConfigurationProperties 配置类编写（2026-08-08 更新 ✅）
 
 > **包路径**：`com.back.config.properties.*`  
-> **激活方式**：`BackApplication` 类标注 `@ConfigurationPropertiesScan(basePackages = "com.back.config.properties")` + `@EnableJpaRepositories(basePackages = "com.back.repository")` + `@EnableJpaAuditing`（v1.1 合并到主类，移除 WebJpaConfig 内部类 @Profile 条件）  
+> **激活方式**：`BackApplication` 类标注 `@ConfigurationPropertiesScan(basePackages = "com.back.config.properties")` + `@EnableJpaRepositories(basePackages = "com.back.search.infrastructure.persistence.repository")` + `@EnableJpaAuditing`（v1.1 合并到主类，移除 WebJpaConfig 内部类 @Profile 条件）  
 > **设计原则**：
 > - 字段全部使用包装类型（Integer/Long/Boolean/Double），不用基本类型（避免零值默认、区分 null/未设置），符合工程约束 ✓
 > - 用 `@Data`（Lombok）代替分离的 `@Getter/@Setter`，符合工程约束 ✓
