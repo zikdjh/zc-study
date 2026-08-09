@@ -54,6 +54,10 @@ const setDisabled = (el: HTMLElement, disabled: boolean) => {
 }
 
 const checkPerm = (binding: DirectiveBinding): boolean => {
+  // 开发模式：禁用守卫，全部放行
+  const runtimeConfig = useRuntimeConfig()
+  if (runtimeConfig.public.devGuardDisabled) return true
+
   const { hasPerm, hasPerms } = usePermission()
   const raw = binding.value
   const arg = binding.arg as 'every' | 'some' | undefined

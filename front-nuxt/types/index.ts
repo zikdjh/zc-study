@@ -169,7 +169,7 @@ export interface ApiResponse<T = unknown> {
   message: string
   data?: T
   traceId?: string
-  timestamp: string
+  timestamp: number
 }
 
 export interface PageResponse<T> {

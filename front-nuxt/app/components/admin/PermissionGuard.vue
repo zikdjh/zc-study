@@ -58,6 +58,10 @@ const props = withDefaults(defineProps<Props>(), {
 const { hasPerm, hasPerms } = usePermission()
 
 const checkPerm = computed<boolean>(() => {
+  // 开发模式：禁用守卫，全部放行
+  const runtimeConfig = useRuntimeConfig()
+  if (runtimeConfig.public.devGuardDisabled) return true
+
   if (props.code) return hasPerm(props.code)
   if (props.codes && props.codes.length > 0) {
     return hasPerms(props.codes as PermissionCode[], props.mode)

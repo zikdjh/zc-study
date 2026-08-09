@@ -160,8 +160,8 @@ Gate Web-Done |                                      ✅ (第12周末)
 
 | 任务号 | 工作内容 | 预计 PD | 负责人 | 状态 | 计划周 | 实际完成 | 交付物 | 备注 |
 |-------|---------|--------|-------|-----|-------|---------|-------|-----|
-| A0-1 | 权限架构：前端 router.beforeEach + v-perm；后端 FilterChain + @PreAuthorize | 1 | 后端工程师 A + 前端 A | 🔄 | 第1周 | 2026-08-08 (前端部分 ✅) | 前端：auth.global.ts 路由守卫 + v-perm 指令插件 + usePermission composable + PermissionGuard 组件（3 层权限 前端齐活）；后端 SecurityConfig 待开工 | 前端 4 权限控制物 100% 落地 |
-| A0-2 | 管理端 9 张表 DDL（T-10/11/13/14/15 + T-01/16/18/19）Flyway PG 脚本 | 1 | 后端工程师 A | 🔄 | 第1周 | 2026-08-08 (3/9 表完成 ✅) | V1__A0_init_model_service_tables.sql 交付 3 张表：T-10(t_model_service) + T-11(t_model_key) + T-搜索全局(t_search_global_config)；剩余 6 张表(T-13/14/15 + T-01/16/18/19) 待追加 V2 脚本 | 搜索配置迁移数据字典 3 张表先行，Gate 1 前补齐剩余 |
+| A0-1 | 权限架构：前端 router.beforeEach + v-perm；后端 FilterChain + @PreAuthorize | 1 | 后端工程师 A + 前端 A | 🔄 | 第1周 | 2026-08-08 (前端部分 ✅；后端 A0-A1 宽松配置已就绪) | 前端：auth.global.ts 路由守卫 + v-perm 指令插件 + usePermission composable + PermissionGuard 组件（3 层权限 前端齐活）；后端：SecurityConfig 已启用 Method Security，当前 `/api/**` 临时放行，A7 收紧为 JWT + 14 权限码 | 前端 4 权限控制物 100% 落地 |
+| A0-2 | 管理端 9 张表 DDL（T-10/11/13/14/15 + T-01/16/18/19）Flyway PG 脚本 | 1 | 后端工程师 A | 🔄 | 第1周 | 2026-08-08（V1-V3 已存在） | 已迁移：t_model_service、t_model_key、t_search_global_config（V1）；t_channel_health、t_audit_log（V2）；V3 同步 4 个搜索 Provider 官方端点元数据。其余计划表待补齐 | 当前 schema 以 V1-V3 为准 |
 | A0-3 | Admin 登录 + JWT；通用 Layout 组件（AdminLayout/Sidebar/Header/PermissionGuard） | 1 | 前端 A + 后端 A | 🔄 | 第1-2周 | 2026-08-08 (前端部分 ✅) | 前端：4 布局组件 + 登录页(修复TDesign图标导入路径) + 7 模块 18 页面骨架 + 1 仪表盘 Mock + 3 Pinia Store + 8 composable + 8 类错误自诊断；后端 JWT 登录接口待开工 | 前端 A0 骨架 100% 可运行；登录页图标 500 错误已修复 |
 | **A0 合计** | | **3 PD** | | 🔄 | | | ~2 PD 完成（前端侧 1.5 PD + 建表 0.5 PD） | Gate 1 基础
 
@@ -277,7 +277,7 @@ Gate Web-Done |                                      ✅ (第12周末)
 | M1-01 | Maven 多模块搭建：back/{common,gateway,profile,resource,path,tutor,assessment,admin,infra} + `@Profile` 切换骨架 | 1 | 架构师/TL | ⬜ | 第1周 | — | pom.xml 多模块继承 | — |
 | M1-02 | 6 个 SPI 接口定义 + **Web 版 Impl 完成**（Milvus/RustFS/Redis/DbModelConfig/DbSearchConfig/JWT）；本地版 Impl 延后至 M5（已从本阶段移除） | 2 | 架构师/TL + 后端 B | 🔄 | 第1-2周 | — | 6 个 SPI 接口 + 6 Web Impl | **FileStorageService 子任务完成**（1 SPI+4 DTO+1 Template+1 Web Impl+1 AutoConfig+23 UT ✅）；**SearchConfigService 子任务完成**（1 SPI+2 DTO+3 Entity+3 Repository+1 Web Impl+1 Verifier+1 Flyway V1 ✅）；剩余 Milvus/Redis/DbModelConfig/JWT 4 个子任务待启动 |
 | M1-03 | 配置文件：application.yaml（公共）+ application-dev.yaml（PG/Redis/Milvus/DB/JWT 完整）；**5 个 @ConfigurationProperties 配置类 + @ConfigurationPropertiesScan 激活**（SearchProperties 已删除，搜索配置迁移 DB） | 1.5 | 架构师/TL | ✅ | 第2周 | 2026-08-08 | 2 yaml + pom.xml Milvus SDK + 5 Properties.java + BackApplication 增强（移除 WebJpaConfig @Profile 条件） | **硬约束 6/6 合规，Maven BUILD SUCCESS，配置类编译 0 错误；搜索 YAML→DB 迁移完成；application-local.yaml 已删除** |
-| M1-04 | 数据库初始化：Flyway **PG 版**脚本（T-01~T-09 业务表 + T-17 t_task 长任务表）+ schema=agent-study 配置 | 1.5 | 后端工程师 B | 🔄 | 第2周 | 2026-08-08 (V1 完成) | Flyway PG 脚本（JSONB / schema 前缀 / SERIAL）；V1__A0_init_model_service_tables.sql（3 张管理端搜索表）交付 | 禁用 SQLite 方言；剩余 6 张表 V2 脚本随 A0-2 推进 |
+| M1-04 | 数据库初始化：Flyway **PG 版**脚本（T-01~T-09 业务表 + T-17 t_task 长任务表）+ schema=agent-study 配置 | 1.5 | 后端工程师 B | 🔄 | 第2周 | 2026-08-08（V1-V3 已存在） | 当前迁移已覆盖 5 张管理端/搜索配置与运维表；业务表及 `t_task` 仍待创建 | 仅 PostgreSQL 方言；当前 schema 以 V1-V3 为准 |
 | M1-05 | 后端 profile=dev 启动冒烟；网关可透传 LLM 请求 | 0.5 | 架构师/TL | ⬜ | 第2周末 | — | 启动日志无报错；LLM 透传成功 | Gate 1 配合项 |
 | **M1 合计** | | **~6.5 PD** | | 🔄 | | | | ~3.5 PD 完成（M1-03 ✅ + M1-02 RustFS+SearchConfig 2 子任务 ✅ + M1-04 V1 ✅） |
 
@@ -350,8 +350,8 @@ Gate Web-Done |                                      ✅ (第12周末)
 |-----|------|-------|------------|-----|---------|---------|
 | **PostgreSQL 18** | 18 | 数据库=zc，schema=agent-study，账号=zc0501，Hikari 池，`spring.jpa.properties.hibernate.default_schema` | application-dev.yaml `spring.datasource.*` + `spring.jpa.properties.hibernate.*` | ✅ | 2026-08-07 | 硬约束合规 ✓ |
 | **Redis (Lettuce)** | Latest | host=localhost，port=6379，无账密，DB=0，`spring.data.redis.lettuce.shutdown-timeout=200ms` | application-dev.yaml `spring.data.redis.*` | ✅ | 2026-08-07 | 硬约束合规 ✓ |
-| **Milvus 向量库** | 3.x | host=localhost，port=19530，3 Collection，IVF_FLAT+COSINE，nlist=1024，nprobe=16，dim=1024 | application-dev.yaml `app.milvus.*` | ✅ | 2026-08-07 | pom 依赖已加 ✓ |
-| **RustFS (S3 兼容)** | Latest | endpoint=localhost:19000，console=19001，账号=zc0501，path-style=true，7 Bucket 预分配 | application-dev.yaml `app.storage.rustfs.*` | ✅ | 2026-08-07 | **工具类交付完成**：AWS SDK v2 + 3 个新依赖 + RustfsTemplate(420 行) + 23 UT 全通过 ✓ |
+| **Milvus 向量库** | 3.x | 宿主机 `localhost:19612` → 容器 `19530`，3 Collection，IVF_FLAT+COSINE，nlist=1024，nprobe=16，dim=1024 | application-dev.yaml `app.milvus.*` | ✅ | 2026-08-08 | 当前容器映射已核对；pom 依赖已加 ✓ |
+| **RustFS (S3 兼容)** | Latest | S3 宿主机 `localhost:9100` → 容器 `9000`，控制台 `localhost:9101` → `9001`，账号/密码不变，path-style=true，7 Bucket 预分配 | application-dev.yaml `app.storage.rustfs.*` | ✅ | 2026-08-08 | 当前容器映射已核对；工具类交付完成 ✓ |
 | **JWT / Jackson 3** | — | JWT 密钥环境变量注入；Jackson 3 不配置 WRITE_DATES_AS_TIMESTAMPS；server.port=8080，context-path=/api | application.yaml 公共部分 | ✅ | 2026-08-07 | 硬约束合规 ✓ |
 | **搜索 API / 健康检查** | — | AGENT_DIRECTED 路由，CrossValidator 阈值 0.92；10min/并发5/3次失败自动禁用；LLM ping max_tokens=1，Search num=1 | application-dev.yaml `app.search.*` + `app.health.*` | ✅ | 2026-08-07 | 配额保护硬约束 ✓ |
 
@@ -380,7 +380,7 @@ $env:ANYSEARCH_API_KEY="sk-prod-xxx"
 ### 4.5.4 编译与基础验证结果
 
 ```
-执行命令：$env:JAVA_HOME="E:\JAVA\jdk\bellSoft\jdk-25.0.4"; cd back; .\mvnw.cmd clean compile -DskipTests -U
+执行命令：cd back; .\mvnw.cmd clean compile -DskipTests -U
 结果：BUILD SUCCESS（exit code 0，约 14.9s 完成依赖下载与编译）
 依赖验证：Milvus SDK 2.5.4 / AWS SDK S3 v2.47.5 / java-jwt 4.6.0 / AgentScope 2.0.0 全部解析成功
 源文件：编译 7 个 Java 源文件（BackApplication + 6 个 Properties 配置类），全部 0 error 0 warning（除 Lombok Unsafe 已知警告）
@@ -391,11 +391,11 @@ YAML 语法：Spring Boot 配置文件由 Spring Boot 自身解析，无 SnakeYA
 ### 4.5.5 RustFS 工具类专项验证（2026-08-07，M1-02 子任务）
 
 > **代码路径**：
-> - SPI 接口：[FileStorageService.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/spi/storage/FileStorageService.java)
-> - 4 DTO：[dto 目录](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/spi/storage/dto)
-> - 核心 Template：[RustfsTemplate.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/infra/storage/rustfs/RustfsTemplate.java)（~420 行）
-> - Web Impl：[RustFSFileStorageServiceImpl.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/infra/storage/rustfs/RustFSFileStorageServiceImpl.java)
-> - 自动配置：[RustfsAutoConfiguration.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/infra/storage/config/RustfsAutoConfiguration.java)
+> - SPI 接口：[FileStorageService.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/storage/domain/port/FileStorageService.java)
+> - 4 DTO：[dto 目录](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/storage/domain/model)
+> - 核心 Template：[RustfsTemplate.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/storage/infrastructure/rustfs/RustfsTemplate.java)（~420 行）
+> - Web Impl：[RustFSFileStorageServiceImpl.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/storage/infrastructure/rustfs/RustFSFileStorageServiceImpl.java)
+> - 自动配置：[RustfsAutoConfiguration.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/storage/infrastructure/config/RustfsAutoConfiguration.java)
 > - 单元测试：[RustfsTemplateTest.java](file:///e:/JAVA/work/web/zc/agent/back/src/test/java/com/back/infra/storage/rustfs/RustfsTemplateTest.java)（23 用例）
 
 ```
@@ -407,7 +407,7 @@ YAML 语法：Spring Boot 配置文件由 Spring Boot 自身解析，无 SnakeYA
 ✅ 编译验证：
    命令：mvnw clean compile -DskipTests
    结果：BUILD SUCCESS（编译 15 个源文件，0 错误）
-   JDK：BellSoft OpenJDK 25.0.4
+   Maven 编译目标：Java 21（pom.xml `java.version=21`）
 
 ✅ 单元测试（Mockito 模拟 S3Client，零依赖真实 RustFS，离线可跑）：
    命令：mvnw test -Dtest=RustfsTemplateTest -DfailIfNoTests=false
@@ -454,11 +454,11 @@ YAML 语法：Spring Boot 配置文件由 Spring Boot 自身解析，无 SnakeYA
 
 > **核心原则**：Web 版 profile=dev/prod 唯一真相源 = PostgreSQL 数据字典；搜索配置不写入 YAML，不由管理员改文件，统一通过管理端 CRUD。
 > **代码路径**：
-> - SPI 接口：[SearchConfigService.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/spi/search/SearchConfigService.java)
-> - 2 DTO：[SearchEngineConfig.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/spi/search/dto/SearchEngineConfig.java) + [SearchGlobalSettings.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/spi/search/dto/SearchGlobalSettings.java)
-> - 3 Entity：[ModelService.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/entity/gateway/ModelService.java) + [ModelKey.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/entity/gateway/ModelKey.java) + [SearchGlobalConfig.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/entity/gateway/SearchGlobalConfig.java)
-> - 3 Repository：[ModelServiceRepository.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/repository/gateway/ModelServiceRepository.java) + [ModelKeyRepository.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/repository/gateway/ModelKeyRepository.java) + [SearchGlobalConfigRepository.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/repository/gateway/SearchGlobalConfigRepository.java)
-> - Web Impl：[DbSearchConfigServiceImpl.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/infra/search/db/DbSearchConfigServiceImpl.java)（@Profile 条件已移除，默认实现）
+> - SPI 接口：[SearchConfigService.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/search/domain/port/SearchConfigService.java)
+> - 2 DTO：[SearchEngineConfig.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/search/domain/model/SearchEngineConfig.java) + [SearchGlobalSettings.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/search/domain/model/SearchGlobalSettings.java)
+> - 3 Entity：[ModelService.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/search/domain/model/ModelService.java) + [ModelKey.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/search/domain/model/ModelKey.java) + [SearchGlobalConfig.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/search/domain/model/SearchGlobalConfig.java)
+> - 3 Repository：[ModelServiceRepository.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/search/infrastructure/persistence/repository/ModelServiceRepository.java) + [ModelKeyRepository.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/search/infrastructure/persistence/repository/ModelKeyRepository.java) + [SearchGlobalConfigRepository.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/search/infrastructure/persistence/repository/SearchGlobalConfigRepository.java)
+> - Web Impl：[DbSearchConfigServiceImpl.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/search/infrastructure/persistence/DbSearchConfigServiceImpl.java)（@Profile 条件已移除，默认实现）
 > - 启动校验：[SearchConfigMigrationVerifier.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/config/verifier/SearchConfigMigrationVerifier.java)
 
 #### 架构变更：从 YAML 双版本 → DB 单源
@@ -493,7 +493,7 @@ YAML 语法：Spring Boot 配置文件由 Spring Boot 自身解析，无 SnakeYA
 
 ```
 ✅ Maven 编译：mvn clean compile -DskipTests → BUILD SUCCESS（编译 25 个源文件，0 错误）
-✅ JDK：BellSoft OpenJDK 25.0.4
+✅ Maven 编译目标：Java 21（pom.xml `java.version=21`）
 ✅ 启动校验 Verifier：ApplicationReadyEvent 触发，打印当前配置：
    Profile = dev/prod
    配置实现类 = DbSearchConfigServiceImpl（读 DB 数据字典 ✅）
@@ -613,7 +613,7 @@ YAML 语法：Spring Boot 配置文件由 Spring Boot 自身解析，无 SnakeYA
 
 | 文档 | 计划路径 | 状态 | 完成日期 |
 |-----|---------|-----|---------|
-| 项目设计文档（母版） | `docs/项目设计文档.md` | ✅（已存在） | 2026-08-07 |
+| Web 版项目设计文档 | `docs/项目设计文档-Web版.md` | ✅（已存在） | 2026-08-07 |
 | Web 版实施文档 | `docs/项目实施文档-Web版.md` | ✅（已存在） | 2026-08-07 |
 | **Web 版进度跟踪文档（本文档）** | `docs/项目进度跟踪-Web版.md` | ✅（已创建） | 2026-08-07 |
 | 本地版实施文档（配套） | `docs/项目实施文档-本地版.md` | ✅（已存在） | 2026-08-07 |

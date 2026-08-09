@@ -103,25 +103,35 @@ INSERT INTO t_model_service (
 ) ON CONFLICT (service_code) DO NOTHING;
 
 -- Bocha 搜索引擎（国内合规）
+-- 文档：https://open.bochaai.com  Base: https://api.bochaai.com (域名无点)
+-- 搜索端点：POST /v1/web-search  POST /v1/ai-search
 INSERT INTO t_model_service (
     service_code, service_name, protocol, base_url,
     service_group, priority, weight, status, created_at, updated_at
 ) VALUES (
     'bocha-default', 'Bocha 搜索（国内合规）', 'BOCHA',
-    'https://api.bocha.ai',
+    'https://api.bochaai.com',
     'SEARCH', 'P1', 50, 'ENABLED', NOW(), NOW()
 ) ON CONFLICT (service_code) DO NOTHING;
 
--- 豆包（火山引擎）搜索 - 需要 AK/SK，放 extra_config
+-- 豆包（火山引擎）搜索 - 官方支持 2 种接入：
+--   (1) API Key 接入（推荐，控制台创建 Key）：
+--       Base=https://open.feedcoopapi.com   端点=POST /search_api/web_search
+--       鉴权=Authorization: Bearer <API_KEY>  (Key 写入 t_model_key)
+--   (2) IAM AK/SK 签名接入（主/子账号权限更细）：
+--       Base=https://mercury.volcengineapi.com   端点=POST ?Action=WebSearch&Version=2025-01-01
+--       鉴权=SignerV4，ServiceName=volc_torchlight_api  (AK/SK 存 extra_config)
+-- 默认按【API Key 接入】预置；如需切换到 AK/SK，请在管理端修改 base_url + 额外配置
+-- 文档：https://www.volcengine.com/docs/87772/2272953
 INSERT INTO t_model_service (
     service_code, service_name, protocol, base_url,
     service_group, priority, weight, extra_config, status,
     created_at, updated_at
 ) VALUES (
     'doubao-search', '豆包（火山）搜索', 'DOUBAO',
-    'https://aquasearch.volces.com',
+    'https://open.feedcoopapi.com',
     'SEARCH', 'P1', 50,
-    '{"ak":"","sk":""}'::JSONB,
+    '{"ak":"","sk":"","auth_mode":"API_KEY"}'::JSONB,
     'ENABLED', NOW(), NOW()
 ) ON CONFLICT (service_code) DO NOTHING;
 

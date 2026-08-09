@@ -66,7 +66,7 @@ public interface SecurityFacade;          // 安全门面：JwtSecurityFacade (W
 
 | 组件 | 版本 | 说明 |
 |-----|-----|------|
-| JDK | BellSoft Liberica 25 | pom.xml `java.version=25`，路径 `E:\JAVA\jdk\bellSoft\jdk-25.0.4` |
+| JDK | 21 | pom.xml `java.version=21`；使用兼容的 JDK 21 运行与构建 |
 | Spring Boot | 4.1.0 | 父 BOM，以下 Spring 模块版本随 BOM 继承 |
 | Spring Data JPA + JDBC | 4.1.0 | ORM + JDBC 双访问模式 |
 | Spring Security | 4.1.0 | Web 版 JWT 鉴权 |
@@ -153,8 +153,10 @@ public interface SecurityFacade;          // 安全门面：JwtSecurityFacade (W
 |-----|------|-----------|------|------|------|
 | Redis | Latest | `localhost:6379` | — | — | 默认配置，无账密，DB=0 |
 | PostgreSQL | 18 | `localhost:5432` | `zc0501` | `zc@qq.com0501` | 数据库=`zc`，Schema=`agent-study` |
-| Milvus | 3.x | `localhost:19530` | — | — | 默认配置，无账密 |
-| RustFS (S3 兼容) | Latest | S3 API `localhost:19000`，Console `localhost:19001` | `zc0501` | `zc@qq.com0501` | path-style-access=true，region=us-east-1 |
+| Milvus | 3.x | 宿主机 `localhost:19612`（容器 `19530`） | — | — | 默认配置，无账密；9091 健康检查端口直通 |
+| RustFS (S3 兼容) | Latest | S3 API `localhost:9100`（容器 `9000`），Console `localhost:9101`（容器 `9001`） | `zc0501` | `zc@qq.com0501` | path-style-access=true，region=us-east-1；鉴权不变 |
+
+> **Docker 容器核对（2026-08-08）**：宿主机地址统一为 `localhost`。当前运行映射为 `postgres:5432`、`redis:6379`、`milvus-standalone:19612->19530`（另有健康检查 `9091`）、`rustfs:9100->9000` / `9101->9001`。`milvus-minio` 的 `9000-9001` 和 `milvus-etcd` 的 `2379-2380` 仅服务 Milvus 内部依赖，不改变应用的 RustFS 端点或鉴权信息。
 
 ### 2.5.2 配置文件结构（多 Profile 分离）
 
@@ -185,15 +187,15 @@ back/src/main/resources/
 | `PG_HOST` / `PG_PORT` / `PG_DATABASE` / `PG_SCHEMA` | `localhost` / `5432` / `zc` / `agent-study` | PostgreSQL 连接 | 本地可默认，生产必须覆盖 |
 | `PG_USERNAME` / `PG_PASSWORD` | `zc0501` / `zc@qq.com0501` | PG 账号密码 | 生产必须环境变量 |
 | `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | `localhost` / `6379` / `` | Redis 连接 | 同上 |
-| `MILVUS_HOST` / `MILVUS_PORT` / `MILVUS_USERNAME` / `MILVUS_PASSWORD` | `localhost` / `19530` / `` / `` | Milvus 连接 | 同上 |
-| `RUSTFS_HOST` / `RUSTFS_PORT` / `RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY` | `localhost` / `19000` / `zc0501` / `zc@qq.com0501` | RustFS S3 密钥 | 生产必须环境变量 |
-| `ANYSEARCH_API_KEY` / `BOCHA_API_KEY` / `DOUBAO_AK` / `DOUBAO_SK` / `TAVILY_API_KEY` | 空 | 4 个搜索引擎密钥 | 接入搜索前必须设置 |
+| `MILVUS_HOST` / `MILVUS_PORT` / `MILVUS_USERNAME` / `MILVUS_PASSWORD` | `localhost` / `19612` / `` / `` | Milvus 宿主机连接（容器端口仍为 19530） | 同上 |
+| `RUSTFS_HOST` / `RUSTFS_PORT` / `RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY` | `localhost` / `9100` / `zc0501` / `zc@qq.com0501` | RustFS S3 宿主机连接；控制台为 9101 | 生产必须环境变量 |
+| 搜索引擎密钥 | 无 Spring 环境变量配置 | 管理端写入 `t_model_key.api_key_cipher`；豆包 AK/SK 写入 `t_model_service.extra_config` | 接入搜索前通过管理端配置 |
 
 ### 2.5.4 验证与编译结果
 
 ```
 ✅ Maven 依赖：Milvus SDK 2.5.4 已加入 pom.xml（AWS SDK S3 v2.47.5 / java-jwt 4.6.0 已存在）
-✅ 编译：`mvnw clean compile -DskipTests -U` → BUILD SUCCESS（JDK 25，BellSoft）
+✅ 编译：`mvnw clean compile -DskipTests -U` → BUILD SUCCESS（Maven 编译目标：Java 21）
 ✅ YAML 语法：无解析错误，Profile 激活正确（spring.profiles.active=dev）
 ✅ 硬约束合规检查（4/4）：
   1. spring.jpa.properties.hibernate.default_schema ✓（非 spring.jpa.hibernate.default-schema）
@@ -266,7 +268,7 @@ public class VectorStoreServiceMilvusImpl implements VectorStoreService {
 
 #### SPI 接口定义（冻结）
 
-**包路径**：`com.back.spi.storage.FileStorageService`
+**包路径**：`com.back.storage.domain.port.FileStorageService`
 **方法清单（4 大类 18 个方法，本地版需完整实现同名接口）**：
 
 | 类别 | 方法签名 | 用途 |
@@ -276,7 +278,7 @@ public class VectorStoreServiceMilvusImpl implements VectorStoreService {
 | 分片上传 | `MultipartInitResult initMultipartUpload(bucket,key,type)` / `MultipartPartResult uploadPart(bucket,key,uploadId,partNo,stream,size)` / `StorageUploadResult completeMultipartUpload(bucket,key,uploadId,parts)` / `abortMultipartUpload()` / `List<Integer> listUploadedParts(bucket,key,uploadId)` | 大文件分片上传 + 断点续传（查询已上传 PartNumbers，跳过已完成分片） |
 | 预签名 URL | `String generatePresignedUploadUrl(bucket,key,expireSec)` / `generatePresignedDownloadUrl(bucket,key,expireSec)` | 前端直传直下，避免后端中转带宽压力 |
 
-**4 个 DTO（包路径 `com.back.spi.storage.dto.*`）**：
+**4 个 DTO（包路径 `com.back.storage.domain.model.*`）**：
 - `StorageUploadResult`：bucket/objectKey/eTag/size/contentType/fileUrl/multipart/partCount
 - `StorageDownloadResult`：inputStream/contentLength/contentType/eTag/rangeStart/rangeEnd（**注意 InputStream 用完必须 close，避免连接泄漏**）
 - `MultipartInitResult`：bucket/objectKey/**uploadId**（分片会话唯一凭证）
@@ -284,7 +286,7 @@ public class VectorStoreServiceMilvusImpl implements VectorStoreService {
 
 #### RustfsTemplate 核心工具类实现
 
-**包路径**：`com.back.infra.storage.rustfs.RustfsTemplate`
+**包路径**：`com.back.storage.infrastructure.rustfs.RustfsTemplate`
 **技术选型**：AWS SDK v2.47.5（低级别 S3Client + S3Presigner），Apache HttpClient 连接池；不使用 TransferManager（避免额外依赖，可控性更强）
 
 | 能力 | 实现要点 |
@@ -298,7 +300,7 @@ public class VectorStoreServiceMilvusImpl implements VectorStoreService {
 
 #### Web 版 SPI Impl 类
 
-**包路径**：`com.back.infra.storage.rustfs.RustFSFileStorageServiceImpl`
+**包路径**：`com.back.storage.infrastructure.rustfs.RustFSFileStorageServiceImpl`
 **隔离机制**：`@Service @Primary @Profile("!local")`，注入 `RustfsTemplate` 纯委托模式（不写业务逻辑）
 **日志策略**：上传/下载/分片完成 INFO 级别，分片 abort WARN 级别，异常 ERROR 级别；不记录完整文件内容
 
@@ -358,97 +360,78 @@ public class VectorStoreServiceMilvusImpl implements VectorStoreService {
 | 维度 | 迁移前（v1.0，2026-08-07） | 迁移后（v1.1，2026-08-08 ✅） |
 |-----|-------------------------|---------------------------|
 | **搜索引擎渠道** | `application-dev.yaml` 的 `app.search.engines.{anysearch,bocha,doubao,tavily}`（Map 结构） | **DB 表 `t_model_service`**：4 条预置行，`service_group='SEARCH'`，`protocol` 字段枚举区分 4 引擎；`extra_config JSONB` 承载 Doubao AK/SK 等非通用字段 |
-| **API Key** | YAML 明文或环境变量 `${ANYSEARCH_API_KEY:}` 注入 | **DB 表 `t_model_key`**：`api_key_cipher` 字段 AES-256-GCM 加密，`ENC:` 前缀区分明文；多 Key 换行分隔，后续 A2 阶段追加 RANDOM/POLLING 策略 |
-| **全局参数（路由策略/交叉验证）** | YAML `app.search.route-strategy` / `app.search.cross-validate.threshold` 等 | **DB 单例表 `t_search_global_config`（id=1）**：route_strategy / primary_engine / cross_validate_threshold / vote_weights 4 大类字段，管理端 A5 阶段界面化修改 |
+| **API Key** | YAML 明文或环境变量 `${ANYSEARCH_API_KEY:}` 注入 | **DB 表 `t_model_key`**：`api_key_cipher` 字段 AES-256-GCM 加密，`ENC:` 前缀标识密文；每个 Key 独立一行，后续 A2 阶段追加 RANDOM/POLLING 策略 |
+| **全局参数（路由策略/交叉验证）** | YAML `app.search.route-strategy` / `app.search.cross-validate.threshold` 等 | **DB 单例表 `t_search_global_config`（id=1）**：`routing_strategy`、`primary_engine`、`cross_validate_enabled`、`cross_validate_min_agree`、`cross_validate_cosine_thr`，管理端 A5 阶段界面化修改 |
 | **读取方式** | `SearchProperties` @ConfigurationProperties → `YamlSearchConfigServiceImpl` 组装 DTO | **`SearchConfigService` SPI 接口** → 唯一实现 `DbSearchConfigServiceImpl`（Spring Data JPA 读 3 张表组装 DTO，纯接口调用，业务层与数据源解耦） |
 
 #### 代码交付清单（共 14 文件，含 Flyway 脚本）
 
 | 分层 | 文件 | 行数估算 | 作用 | 工程约束合规 |
 |-----|-----|---------|-----|------------|
-| **SPI 接口层** | `com.back.spi.search.SearchConfigService` | ~40 | 定义 3 方法：`listEngines()` / `getGlobalSettings()` / `getEngineByCode(code)`；业务层仅依赖本接口 | @Data DTO / 包装类型 ✓ |
-| | `com.back.spi.search.dto.SearchEngineConfig` | ~20 | DTO：engineCode / protocol / baseUrl / apiKeyCipher（脱敏）/ priority / weight / extraConfig | 与 Entity 解耦 ✓ |
-| | `com.back.spi.search.dto.SearchGlobalSettings` | ~15 | DTO：routeStrategy / primaryEngine / crossValidateThreshold / engineVoteWeights | 单例返回 ✓ |
-| **数据访问层** | `com.back.entity.gateway.ModelService` | ~120 | JPA Entity：对应 `t_model_service`，字段以表名缩写 `ms_` 开头（除主键 id + 业务 id ms_code） | 表名 t_ 前缀 ✓ / 字段缩写 ✓ / 包装类型 ✓ |
-| | `com.back.entity.gateway.ModelKey` | ~90 | JPA Entity：对应 `t_model_key`，关联 `model_service_id` 外键；`mk_api_key_cipher` 加密字段 | 同上 ✓ |
-| | `com.back.entity.gateway.SearchGlobalConfig` | ~60 | JPA Entity：对应 `t_search_global_config`，单例 id=1 | 同上 ✓ |
-| | `com.back.repository.gateway.ModelServiceRepository` | ~10 | Spring Data JPA Repository：`findByServiceGroup(group)` + `findByServiceCode(code)` | JpaRepository<, Long> ✓ |
-| | `com.back.repository.gateway.ModelKeyRepository` | ~10 | Spring Data JPA Repository：`findByModelServiceIdOrderByIdAsc(serviceId)` | 同上 ✓ |
-| | `com.back.repository.gateway.SearchGlobalConfigRepository` | ~8 | Spring Data JPA Repository：`findFirstByOrderByIdAsc()` 取单例 id=1 | 同上 ✓ |
-| **业务实现层** | `com.back.infra.search.db.DbSearchConfigServiceImpl` | ~110 | 实现 SearchConfigService：注入 3 Repository → 组装 2 DTO 返回；无 @Profile 条件，默认唯一实现 | @Service + @RequiredArgsConstructor + final ✓ |
+| **SPI 接口层** | `com.back.search.domain.port.SearchConfigService` | ~40 | 定义 3 方法：`listEngines()` / `getGlobalSettings()` / `getEngineByCode(code)`；业务层仅依赖本接口 | @Data DTO / 包装类型 ✓ |
+| | `com.back.search.domain.model.SearchEngineConfig` | ~20 | DTO：engineCode / protocol / baseUrl / apiKeyCipher（脱敏）/ priority / weight / extraConfig | 与 Entity 解耦 ✓ |
+| | `com.back.search.domain.model.SearchGlobalSettings` | ~15 | DTO：routingStrategy / primaryEngine / crossValidateEnabled / crossValidateMinAgreeCount / crossValidateCosineThreshold | 单例返回 ✓ |
+| **数据访问层** | `com.back.search.domain.model.ModelService` | ~120 | JPA Entity：对应 `t_model_service`，使用 `service_code`、`service_name`、`base_url`、`service_group` 等当前列名 | 表名 t_ 前缀 ✓ / 包装类型 ✓ |
+| | `com.back.search.domain.model.ModelKey` | ~90 | JPA Entity：对应 `t_model_key`，以 `service_id` 关联渠道；`api_key_cipher` 加密字段 | 同上 ✓ |
+| | `com.back.search.domain.model.SearchGlobalConfig` | ~60 | JPA Entity：对应 `t_search_global_config`，单例 id=1 | 同上 ✓ |
+| | `com.back.search.infrastructure.persistence.repository.ModelServiceRepository` | ~10 | Spring Data JPA Repository：`findByServiceGroup(group)` + `findByServiceCode(code)` | JpaRepository<, Long> ✓ |
+| | `com.back.search.infrastructure.persistence.repository.ModelKeyRepository` | ~10 | Spring Data JPA Repository：`findByModelServiceIdOrderByIdAsc(serviceId)` | 同上 ✓ |
+| | `com.back.search.infrastructure.persistence.repository.SearchGlobalConfigRepository` | ~8 | Spring Data JPA Repository：`findFirstByOrderByIdAsc()` 取单例 id=1 | 同上 ✓ |
+| **业务实现层** | `com.back.search.infrastructure.persistence.DbSearchConfigServiceImpl` | ~110 | 实现 SearchConfigService：注入 3 Repository → 组装 2 DTO 返回；无 @Profile 条件，默认唯一实现 | @Service + @RequiredArgsConstructor + final ✓ |
 | **启动校验层** | `com.back.config.verifier.SearchConfigMigrationVerifier` | ~90 | `ApplicationReadyEvent` 监听器：启动时调用接口，打印 Profile / 实现类 / 渠道数 / 全局参数；不阻塞启动 | @Component + SLF4J ✓ |
-| **DDL 脚本** | `resources/db/migration/V1__A0_init_model_service_tables.sql` | ~200 | Flyway PG 方言脚本：3 张表 CREATE + 预置 4 搜索引擎渠道 INSERT + 全局参数 INSERT | JSONB / SERIAL / schema=agent-study ✓ |
+| **DDL 脚本** | `resources/db/migration/V1__A0_init_model_service_tables.sql` | 当前文件为准 | Flyway PG 方言脚本：3 张表 CREATE + 预置 4 搜索引擎渠道 INSERT + 全局参数 INSERT | JSONB / BIGSERIAL / schema=agent-study ✓ |
 | **配置文件** | `application.yaml` + `application-dev.yaml` | ~10 | 原 `app.search` 段改为注释说明，指向 DB 数据字典；Flyway 配置 `spring.flyway.enabled=true` 等 | 无遗留 YAML 搜索配置 ✓ |
 | **BackApplication** | `com.back.BackApplication` | ~10 行变更 | 合并 WebJpaConfig 内部类注解到主类：`@EnableJpaRepositories` + `@EnableJpaAuditing`，移除 `@Profile("!local")` 条件 | JPA 注解无条件激活 ✓ |
 
 #### Flyway 脚本交付内容（V1__A0_init_model_service_tables.sql）
 
 ```sql
--- PostgreSQL 方言，schema=agent-study，Flyway 执行顺序 = V1
--- ⚠️ 前 12 周禁止编写任何 SQLite 方言兼容代码
-
--- 1) t_model_service（T-10）：渠道表，搜索 service_group='SEARCH' 与后续 LLM 渠道共用本表
+-- 当前实现以 V1__A0_init_model_service_tables.sql 为准。
 CREATE TABLE IF NOT EXISTS t_model_service (
-    id                  BIGSERIAL PRIMARY KEY,
-    ms_code             VARCHAR(64) NOT NULL UNIQUE,        -- 业务主键 UUID，管理端展示
-    ms_name             VARCHAR(128) NOT NULL,              -- 渠道名称
-    service_group       VARCHAR(32) NOT NULL,               -- SEARCH / LLM / EMBEDDING / IMAGE
-    protocol            VARCHAR(32) NOT NULL,               -- ANYSEARCH / BOCHA / DOUBAO / TAVILY / OPENAI / ...
-    ms_base_url         VARCHAR(512) NOT NULL,              -- 上游 base URL
-    ms_priority         INTEGER NOT NULL DEFAULT 1,         -- 优先级（越小越高）
-    ms_weight           INTEGER NOT NULL DEFAULT 100,       -- 同层权重（+10 基础偏移避免 0）
-    ms_status           VARCHAR(16) NOT NULL DEFAULT 'ENABLED', -- ENABLED / DISABLED_AUTO / DISABLED_MANUAL
-    auto_ban            BOOLEAN NOT NULL DEFAULT TRUE,      -- 连续失败是否自动禁用
-    fail_count          INTEGER NOT NULL DEFAULT 0,         -- 当前累计失败次数（P5 自动禁用用）
-    model_mapping       JSONB,                              -- 模型名映射（LLM 组用，搜索可 NULL）
-    extra_config        JSONB,                              -- Doubao AK/SK 等非通用字段
-    ms_description      VARCHAR(500),
-    created_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    created_by          BIGINT,
-    updated_by          BIGINT
+    id BIGSERIAL PRIMARY KEY,
+    service_code VARCHAR(64) NOT NULL UNIQUE,
+    service_name VARCHAR(128) NOT NULL,
+    protocol VARCHAR(32) NOT NULL,
+    base_url VARCHAR(512) NOT NULL,
+    service_group VARCHAR(32) NOT NULL DEFAULT 'LLM',
+    priority VARCHAR(4) NOT NULL DEFAULT 'P1',
+    weight INTEGER NOT NULL DEFAULT 50,
+    model_mapping JSONB,
+    extra_config JSONB,
+    timeout_ms INTEGER NOT NULL DEFAULT 30000,
+    max_retries INTEGER NOT NULL DEFAULT 2,
+    key_strategy VARCHAR(16) NOT NULL DEFAULT 'POLLING',
+    auto_ban BOOLEAN NOT NULL DEFAULT TRUE,
+    status VARCHAR(16) NOT NULL DEFAULT 'ENABLED',
+    affinity_ttl INTEGER NOT NULL DEFAULT 1800,
+    created_by UUID, updated_by UUID,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-CREATE INDEX idx_ms_group_status ON t_model_service(service_group, ms_status);
 
--- 2) t_model_key（T-11）：多 Key 明细表
 CREATE TABLE IF NOT EXISTS t_model_key (
-    id                  BIGSERIAL PRIMARY KEY,
-    mk_code             VARCHAR(64) NOT NULL UNIQUE,
-    model_service_id    BIGINT NOT NULL REFERENCES t_model_service(id) ON DELETE CASCADE,
-    mk_api_key_cipher   VARCHAR(512) NOT NULL,              -- AES-256-GCM 加密，ENC: 前缀
-    mk_status           VARCHAR(16) NOT NULL DEFAULT 'ENABLED',
-    mk_fail_count       INTEGER NOT NULL DEFAULT 0,         -- 单 Key 失败次数（A2 用）
-    mk_priority         INTEGER NOT NULL DEFAULT 0,
-    mk_expire_at        TIMESTAMP,
-    mk_note             VARCHAR(255),
-    created_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    id BIGSERIAL PRIMARY KEY,
+    service_id BIGINT NOT NULL REFERENCES t_model_service(id) ON DELETE CASCADE,
+    key_label VARCHAR(64), api_key_cipher TEXT NOT NULL,
+    key_status VARCHAR(16) NOT NULL DEFAULT 'ENABLED',
+    quota_used BIGINT NOT NULL DEFAULT 0, quota_limit BIGINT,
+    last_used_at TIMESTAMPTZ, last_fail_at TIMESTAMPTZ,
+    fail_count INTEGER NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-CREATE INDEX idx_mk_service_id ON t_model_key(model_service_id);
 
--- 3) t_search_global_config：搜索全局参数（单例 id=1）
 CREATE TABLE IF NOT EXISTS t_search_global_config (
-    id                  BIGSERIAL PRIMARY KEY,
-    route_strategy      VARCHAR(32) NOT NULL DEFAULT 'AGENT_DIRECTED',
-    primary_engine      VARCHAR(32) NOT NULL DEFAULT 'ANYSEARCH',
-    cross_validate_enabled   BOOLEAN NOT NULL DEFAULT TRUE,
-    cross_validate_threshold DOUBLE PRECISION NOT NULL DEFAULT 0.92,
-    cross_validate_min_engines INTEGER NOT NULL DEFAULT 2,
-    vote_weights        JSONB,                              -- {anysearch:3, bocha:2, doubao:2, tavily:1}
-    default_num_results INTEGER NOT NULL DEFAULT 10,
-    updated_at          TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    id BIGSERIAL PRIMARY KEY,
+    routing_strategy VARCHAR(32) NOT NULL DEFAULT 'AGENT_DIRECTED',
+    primary_engine VARCHAR(32) NOT NULL DEFAULT 'ANYSEARCH',
+    cross_validate_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    cross_validate_min_agree INTEGER NOT NULL DEFAULT 2,
+    cross_validate_cosine_thr DOUBLE PRECISION NOT NULL DEFAULT 0.92,
+    updated_by UUID,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-
--- 4) 预置 4 条搜索引擎渠道（管理员仅需填 Key + 启用即可）
-INSERT INTO t_model_service (ms_code, ms_name, service_group, protocol, ms_base_url, ms_priority, ms_weight, ms_status, auto_ban, ms_description) VALUES
-('search-anysearch', 'AnySearch 主引擎', 'SEARCH', 'ANYSEARCH', 'https://api.anysearch.ai/v1', 1, 100, 'ENABLED', TRUE,  'AGENT_DIRECTED 默认主引擎，通用搜索首选'),
-('search-bocha',     'Bocha 中文引擎',   'SEARCH', 'BOCHA',    'https://api.bocha.cn/search',    2, 80,  'ENABLED', TRUE,  '中文题库/阅读素材，配合 quiz/reading 类型'),
-('search-doubao',    '字节 Doubao 引擎', 'SEARCH', 'DOUBAO',   'https://aquasearch.volces.com/v1',2, 80,  'ENABLED', TRUE,  'Doubao AK/SK 写入 extra_config，doc/mindmap/code 类型首选'),
-('search-tavily',    'Tavily 学术引擎',  'SEARCH', 'TAVILY',   'https://api.tavily.com/search',   3, 60,  'ENABLED', FALSE, '备用引擎，非默认路由，AGENT_DIRECTED 不自动命中');
-
--- 5) 全局参数单例 id=1
-INSERT INTO t_search_global_config (id, route_strategy, primary_engine, cross_validate_enabled, cross_validate_threshold, cross_validate_min_engines, vote_weights, default_num_results) VALUES
-(1, 'AGENT_DIRECTED', 'ANYSEARCH', TRUE, 0.92, 2, '{"anysearch":3,"bocha":2,"doubao":2,"tavily":1}'::jsonb, 10);
 ```
 
 #### 删除文件清单（简化架构，移除本地版）
@@ -465,8 +448,8 @@ INSERT INTO t_search_global_config (id, route_strategy, primary_engine, cross_va
 #### 编译与验证
 
 ```
-✅ 编译：$env:JAVA_HOME='E:\JAVA\jdk\bellSoft\jdk-25.0.4'; cd back; mvn clean compile -DskipTests
-   BUILD SUCCESS（Compiling 25 source files with javac [debug parameters release 25]）
+✅ 编译：`mvnw clean compile -DskipTests`
+   BUILD SUCCESS（Maven 编译目标由 pom.xml 的 `java.version=21` 决定）
 ✅ Profile 残留排查：grep -r "@Profile.*local" back/src —— 0 命中（所有条件注解已清除）
 ✅ 启动冒烟（依赖真实 PG 实例时）：SearchConfigMigrationVerifier 打印如下日志：
    ============================================================
@@ -475,7 +458,7 @@ INSERT INTO t_search_global_config (id, route_strategy, primary_engine, cross_va
      当前 Profile      : dev
      配置实现类        : DbSearchConfigServiceImpl (✅ 读数据字典 DB)
      预置搜索引擎渠道  : 4 条 (ANYSEARCH / BOCHA / DOUBAO / TAVILY)
-     全局参数(id=1)    : AGENT_DIRECTED / 主引擎=ANYSEARCH / 交叉验证阈值=0.92 / 投票权重已加载
+     全局参数(id=1)    : AGENT_DIRECTED / 主引擎=ANYSEARCH / 最少同意引擎=2 / 余弦阈值=0.92
    ============================================================
 ✅ 后续接入方式：
    业务层 @RequiredArgsConstructor + final 字段注入 SearchConfigService，直接调用 3 方法，
@@ -484,10 +467,11 @@ INSERT INTO t_search_global_config (id, route_strategy, primary_engine, cross_va
 
 ---
 
-## 三、数据模型交付清单（20 张表 + 3 向量 Collection，PostgreSQL 专用，含搜索全局表）
+## 三、数据模型交付清单（规划 20 张表 + 3 向量 Collection；当前已迁移 5 张 PostgreSQL 表）
 
 > **Web 版铁律**：第 1–12 周 Flyway 脚本**仅针对 PostgreSQL**（schema: agent-study）编写与测试；**严禁**前 12 周编写/调试任何 SQLite DDL。
 > **管理端核心表（T-10~T-19）Web 版 PG 专用，本地版读 yaml 不建表**（详见本地版文档 §3）。
+> **当前迁移状态**：V1 建立 `t_model_service`、`t_model_key`、`t_search_global_config` 并预置 4 个搜索渠道；V2 建立 `t_channel_health`、`t_audit_log`；V3 同步 4 个搜索 Provider 的官方端点元数据。后续表仍为实施计划，尚未创建。
 
 ### 3.1 核心业务表（Web 版 PG，Flyway 脚本统一 PostgreSQL 方言）
 
@@ -508,23 +492,24 @@ INSERT INTO t_search_global_config (id, route_strategy, primary_engine, cross_va
 | 编号 | 表名 | 用途 | 关键字段数 | 建表阶段（PG 版） | 业务使用阶段 | 关键特性 |
 |-----|-----|-----|----------|----------------|------------|---------|
 | T-10 | `t_model_service` | 模型服务渠道配置表（含搜索 4 引擎） | 21 | **A0（第 1 批 · 2026-08-08 V1 已交付 ✅）** | A1 渠道 CRUD | `model_mapping` JSONB（LLM 名映射）；`extra_config` JSONB（Doubao AK/SK）；`service_group` × `priority` × `weight` 做加权选择；预置 4 条 `service_group='SEARCH'` 行 |
-| T-11 | `t_model_key` | 多 Key 明细表（含搜索 API Key） | 12 | **A0（第 1 批 · 2026-08-08 V1 已交付 ✅）** | A2 多 Key 管理 | `mk_api_key_cipher` AES-256-GCM 加密，`ENC:` 前缀；单 Key `mk_fail_count` 禁用不影响同渠道；外键级联 DELETE |
+| T-11 | `t_model_key` | 多 Key 明细表（含搜索 API Key） | 12 | **A0（第 1 批 · 2026-08-08 V1 已交付 ✅）** | A2 多 Key 管理 | `api_key_cipher` AES-256-GCM 加密，`ENC:` 前缀；单 Key `fail_count` 禁用不影响同渠道；外键级联 DELETE |
 | T-12 | `t_model_ability` | 模型能力表（复合主键） | 5 | P3 字典表扩展 | P3.2 + A1 配合 | (group, model, service_code) 复合主键；多对多：模型 ↔ 渠道 |
-| T-13 | `t_channel_health` | 渠道健康表 | 12 | **A0（第 1 批 · V2 待追加）** | A4 健康监控 | **独立表避免主表膨胀**；仅保留 30 天；每 10 分钟并发度 5 写入 |
+| T-13 | `t_channel_health` | 渠道健康表 | 12 | **A0（V2 已交付 ✅）** | A4 健康监控 | **独立表避免主表膨胀**；仅保留 30 天；每 10 分钟并发度 5 写入 |
 | T-14 | `t_test_task` | 测试任务表 | 8 | **A0（第 1 批 · V2 待追加）** | A3 测试工作台 | T1~T5 批量测试异步任务进度追踪 |
-| T-15 | `t_audit_log` | 审计日志表 | 17 | **A0（第 1 批 · V2 待追加）** | A1 起全程写入 | before/after_snapshot 脱敏 JSON；confirmed 二次确认标记；不可修改/删除 |
+| T-15 | `t_audit_log` | 审计日志表 | 17 | **A0（V2 已交付 ✅）** | A1 起全程写入 | before/after_snapshot 脱敏 JSON；当前为审计日志表框架，写入逻辑后续接入 |
 | T-16 | `t_role_permission` | 角色权限表 | 5 | A7 权限收尾（V2 或 V3） | A7 权限落地 | 14 个三段式权限码：`{模块}:{资源}:{动作}` |
 | T-17 | `t_task` | 长任务断点续传表 | 8 | M1 骨架（随业务表推进） | M4 集成优化 | 资源生成等长任务重启可恢复 |
 | T-18 | `t_role` | 角色表 | 4 | A7 权限收尾 | A7 权限落地 | SUPER_ADMIN / ADMIN / STUDENT |
 | T-19 | `t_user_role` | 用户角色关联表 | 4 | A7 权限收尾 | A7 权限落地 | 多对多，支持一人多角色 |
-| **T-20（新增·v1.1）** | **`t_search_global_config`** | **搜索全局参数（单例 id=1）** | **9** | **A0（第 1 批 · 2026-08-08 V1 已交付 ✅）** | A5 搜索网关配置 | **单例表 id=1**：route_strategy / primary_engine / cross_validate_*（3 字段）/ vote_weights JSONB / default_num_results；AGENT_DIRECTED 路由策略硬约束不写入 YAML |
+| **T-20（新增·v1.1）** | **`t_search_global_config`** | **搜索全局参数（单例 id=1）** | **9** | **A0（第 1 批 · 2026-08-08 V1 已交付 ✅）** | A5 搜索网关配置 | **单例表 id=1**：`routing_strategy` / `primary_engine` / `cross_validate_enabled` / `cross_validate_min_agree` / `cross_validate_cosine_thr`；AGENT_DIRECTED 路由策略硬约束不写入 YAML |
 
 > **A0 第 1 批建表推进节奏（v1.1 修订）**：
-> - ✅ **Flyway V1（2026-08-08 已交付，3/10 表完成）**：T-10 t_model_service + T-11 t_model_key + T-20 t_search_global_config（搜索配置迁移 3 张表先行，4 引擎渠道 + 全局参数 INSERT 预置）
-> - 🔄 **Flyway V2（A0-2 推进中 · 待追加，6/10 表）**：T-13 t_channel_health + T-14 t_test_task + T-15 t_audit_log + T-01 t_user + T-16 t_role_permission + T-18 t_role + T-19 t_user_role（Gate 1 前全部 10 张管理端表 + T-01 用户表就位）
-> - ⬜ **Flyway V3+（P3/M1 阶段 · 按需追加）**：T-12 t_model_ability + T-17 t_task
+> - ✅ **Flyway V1（2026-08-08 已交付）**：T-10 t_model_service + T-11 t_model_key + T-20 t_search_global_config（预置 4 个搜索渠道与全局参数单例）
+> - ✅ **Flyway V2（已交付）**：T-13 t_channel_health + T-15 t_audit_log。
+> - ✅ **Flyway V3（已交付）**：将 AnySearch、Bocha、Doubao、Tavily 的已存在搜索渠道同步到当前官方端点元数据。
+> - ⬜ **后续迁移（按 A0/P3/M1 阶段）**：T-14 t_test_task、T-01 t_user、T-16 t_role_permission、T-18 t_role、T-19 t_user_role、T-12 t_model_ability、T-17 t_task 及业务表。
 >
-> 设计决策：先交付搜索配置 3 张表（让搜索配置落地 DB 单源），再集中补齐剩余 6 张管理端表，避免 A0 第 1 批一次性 9 张表开发周期过长、阻塞搜索配置迁移任务。
+> 设计决策：先交付搜索配置 3 张表和两个运维表，让搜索配置落地 DB 单源；其余管理端与业务表继续按里程碑追加，避免阻塞搜索配置迁移任务。
 
 ### 3.3 向量模型（统一 1024 维，Web 版接入 Milvus 3.0）
 
@@ -1023,7 +1008,7 @@ com.back.gateway/
 
 | 文档 | 路径 | 内容 |
 |-----|-----|-----|
-| 项目设计文档（母版） | `docs/项目设计文档.md` | 本实施文档的设计母版（12 章 + 附录） |
+| Web 版项目设计文档 | `docs/项目设计文档-Web版.md` | 本实施文档的设计依据（12 章 + 附录） |
 | **Web 版实施文档（本文件）** | `docs/项目实施文档-Web版.md` | 12 章节 Web 版 12 周全流程实施指导 |
 | **本地版实施文档（配套）** | `docs/项目实施文档-本地版.md` | 第 13–14 周 M5 适配收尾（Gate Web-Done 后启动） |
 | 开源组件清单 | `docs/开源组件清单.md` | 设计文档 §10 技术栈清单导出，满足 NFR-2 |

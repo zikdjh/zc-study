@@ -6,9 +6,9 @@
         variant="text"
         shape="square"
         class="collapse-btn"
-        @click="adminStore.toggleSidebar"
+        @click="toggleNavigation"
       >
-        <t-icon :name="adminStore.sidebarCollapsed ? 'menu-unfold' : 'menu-fold'" size="20px" />
+        <t-icon :name="mobile ? 'menu' : (adminStore.sidebarCollapsed ? 'menu-unfold' : 'menu-fold')" size="20px" />
       </t-button>
 
       <t-breadcrumb class="breadcrumb" :options="breadcrumbList" @item-click="onBreadcrumbClick" />
@@ -16,19 +16,21 @@
 
     <!-- 右侧：帮助 / 通知 / 主题 / 用户 -->
     <div class="header-right">
-      <t-tooltip content="使用帮助" :show-arrow="true">
-        <t-button variant="text" shape="square">
-          <t-icon name="help-circle" size="18px" />
-        </t-button>
-      </t-tooltip>
-
-      <t-tooltip content="消息通知" :show-arrow="true">
-        <t-badge :count="adminStore.unreadAlerts" :offset="[-4, 4]">
-          <t-button variant="text" shape="square" @click="onAlertsClick">
-            <t-icon name="notification" size="18px" />
+      <div class="header-tools">
+        <t-tooltip content="使用帮助" :show-arrow="true">
+          <t-button variant="text" shape="square">
+            <t-icon name="help-circle" size="18px" />
           </t-button>
-        </t-badge>
-      </t-tooltip>
+        </t-tooltip>
+
+        <t-tooltip content="消息通知" :show-arrow="true">
+          <t-badge :count="adminStore.unreadAlerts" :offset="[-4, 4]">
+            <t-button variant="text" shape="square" @click="onAlertsClick">
+              <t-icon name="notification" size="18px" />
+            </t-button>
+          </t-badge>
+        </t-tooltip>
+      </div>
 
       <t-dropdown trigger="click" @click="onHeaderMenuClick">
         <div class="user-info" title="点击打开用户菜单">
@@ -73,6 +75,9 @@
 import type { BreadcrumbItem } from 'tdesign-vue-next'
 import { MessagePlugin, DialogPlugin } from 'tdesign-vue-next'
 
+const props = withDefaults(defineProps<{ mobile?: boolean }>(), { mobile: false })
+const emit = defineEmits<{ (e: 'toggle-mobile-menu'): void }>()
+
 const userStore = useUserStore()
 const adminStore = useAdminStore()
 const router = useRouter()
@@ -92,6 +97,14 @@ const roleText = computed(() => {
       return '学员'
   }
 })
+
+function toggleNavigation() {
+  if (props.mobile) {
+    emit('toggle-mobile-menu')
+    return
+  }
+  adminStore.toggleSidebar()
+}
 
 /**
  * 根据当前路由自动生成面包屑
@@ -214,6 +227,12 @@ function onHeaderMenuClick(value: string) {
   gap: 4px;
 }
 
+.header-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .user-info {
   display: flex;
   align-items: center;
@@ -247,5 +266,29 @@ function onHeaderMenuClick(value: string) {
 
 .role-tag {
   line-height: 18px;
+}
+
+@media (max-width: 767px) {
+  .admin-header {
+    height: 52px;
+    min-height: 52px;
+    padding: 0 12px;
+  }
+
+  .header-left {
+    gap: 8px;
+  }
+
+  .breadcrumb,
+  .header-tools,
+  .role-tag,
+  .user-name {
+    display: none;
+  }
+
+  .user-info {
+    margin-left: 0;
+    padding: 2px;
+  }
 }
 </style>
