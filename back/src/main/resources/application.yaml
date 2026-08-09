@@ -12,7 +12,7 @@ server:
     enabled: true
     mime-types: application/json,application/xml,text/html,text/xml,text/plain
 
-# ============ 公共配置（所有 profile 共用） ============
+# ============ 公共配置 ============
 # Jackson 3（不配置 WRITE_DATES_AS_TIMESTAMPS，Jackson 3 已删除该特性）
 spring.jackson:
   default-property-inclusion: non_null
@@ -30,3 +30,13 @@ app.common:
   vector-dim: 1024
   timezone: Asia/Shanghai
   locale: zh_CN
+
+# ============================================================
+# 搜索 API 配置【已迁移到数据字典】
+# ============================================================
+# 配置源：DB 数据字典
+#   搜索引擎渠道 → t_model_service（service_group='SEARCH'）
+#   全局参数     → t_search_global_config（单例表 id=1）
+#   API Key      → t_model_key.api_key_cipher
+# Flyway V1__A0_init_model_service_tables.sql 已预置 4 条默认渠道
+# ============================================================

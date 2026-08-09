@@ -1,7 +1,10 @@
 <template>
   <div
     class="admin-sidebar"
-    :class="{ 'is-collapsed': adminStore.sidebarCollapsed }"
+    :class="{
+      'is-collapsed': adminStore.sidebarCollapsed,
+      'is-mobile-open': mobileOpen,
+    }"
   >
     <!-- Logo 区 -->
     <div class="sidebar-logo" @click="goDashboard">
@@ -92,6 +95,10 @@
 
 <script setup lang="ts">
 import type { AdminMenuItem } from '~/types'
+
+withDefaults(defineProps<{ mobileOpen?: boolean }>(), {
+  mobileOpen: false,
+})
 
 const runtimeConfig = useRuntimeConfig()
 const adminStore = useAdminStore()

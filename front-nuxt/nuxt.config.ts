@@ -30,6 +30,11 @@ export default defineNuxtConfig({
       studentApiPrefix: '/v1',
       // 应用版本
       appVersion: '1.0.0-web',
+      // ---------- 开发调试开关 ----------
+      // 开发期间禁用全部前端守卫（路由/元素/权限校验/401 踢下线）
+      // 启用方式：DEV_GUARD_DISABLED=true pnpm dev
+      // 注意：仅用于本地调试，生产构建请勿开启
+      devGuardDisabled: process.env.DEV_GUARD_DISABLED === 'true',
     },
   },
 

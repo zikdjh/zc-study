@@ -185,7 +185,7 @@
 │  │ (S3 兼容)  │ │ (Lettuce)  │ │ (分布式向量)│ │ Spring Sec │       │
 │  └────────────┘ └────────────┘ └────────────┘ └────────────┘       │
 │  ┌────────────────────────────────────────────────────────────┐     │
-│  │  数据库：PostgreSQL 16（schema: agent-study）              │     │
+│  │  数据库：PostgreSQL 18（schema: agent-study）              │     │
 │  │  模型配置源：t_model_service 数据字典表（管理员后台配置）   │     │
 │  └────────────────────────────────────────────────────────────┘     │
 └──────────────────────────────────────────────────────────────────────┘
@@ -198,7 +198,7 @@
 
 | 维度 | Web 部署版 (`profile=dev/prod`) | 本地版（M5 阶段实现，不在本文档范围） |
 |-----|-------------------------------|-------------------------------------|
-| **数据库** | PostgreSQL 16（schema: agent-study） | SQLite（单文件 `./data/agent-study.db`） |
+| **数据库** | PostgreSQL 18（schema: agent-study） | SQLite（单文件 `./data/agent-study.db`） |
 | **向量库** | Milvus 3.0（分布式向量检索） | zvec（进程内嵌入式） |
 | **缓存** | Redis 7（Lettuce 客户端） | Caffeine 本地缓存 |
 | **文件存储** | RustFS（S3 兼容，预签名 URL） | 本地文件系统 |
@@ -977,11 +977,11 @@ public interface LlmAdaptor {
 
 ## 七、数据模型汇总（Web 版 PostgreSQL）
 
-### 7.1 核心业务表（共 19 张表，A0 阶段第 1 批建 9 张）
+### 7.1 核心业务表（规划 19 张，当前 A0 已迁移 5 张）
 
-> **A0 第 1 批（Gate 1 前交付，9 张）**：T-01 `t_user` / T-10 `t_model_service` / T-11 `t_model_key` /
-> T-13 `t_channel_health` / T-14 `t_test_task` / T-15 `t_audit_log` / T-16 `t_student_profile` /
-> T-18 `t_resource` / T-19 `t_model_ability`
+> **当前数据库真相源**：`back/src/main/resources/db/migration/V1__A0_init_model_service_tables.sql`、
+> `V2__A0_add_health_and_audit.sql` 与 `V3__A0_search_provider_sync_with_official_docs.sql`。
+> 已迁移表为 `t_model_service`、`t_model_key`、`t_search_global_config`、`t_channel_health`、`t_audit_log`；其余表仍按下表规划阶段推进。
 
 | 表名 | 用途 | 建表阶段 | 关键字段 |
 |-----|-----|---------|---------|
@@ -1016,6 +1016,9 @@ public interface LlmAdaptor {
 
 ### 7.3 管理端核心表详细 DDL（PostgreSQL，Web 版专属）
 
+> 以下已落地表的字段以 Flyway `V1__A0_init_model_service_tables.sql` 与
+> `V2__A0_add_health_and_audit.sql` 为准；本节仅摘录当前迁移的实际结构。
+
 #### 7.3.1 模型服务表 `t_model_service`
 
 ```sql
@@ -1029,6 +1032,7 @@ CREATE TABLE t_model_service (
     priority        VARCHAR(4) NOT NULL DEFAULT 'P1',     -- P0(主力)/P1(备用)/P2(兜底)
     weight          INTEGER NOT NULL DEFAULT 50,    -- 同层权重（+10 基础避免 0）
     model_mapping   JSONB,                          -- {"gpt-4o-mini":"deepseek-chat", ...}
+    extra_config    JSONB,                          -- 搜索引擎 AK/SK、端点等扩展配置
     timeout_ms      INTEGER NOT NULL DEFAULT 30000,
     max_retries     INTEGER NOT NULL DEFAULT 2,
     key_strategy    VARCHAR(16) NOT NULL DEFAULT 'POLLING',  -- RANDOM/POLLING
@@ -1036,15 +1040,15 @@ CREATE TABLE t_model_service (
     status          VARCHAR(16) NOT NULL DEFAULT 'ENABLED',
                     -- ENABLED/DISABLED_MANUAL/DISABLED_AUTO
     affinity_ttl    INTEGER NOT NULL DEFAULT 1800,
-    created_by      UUID NOT NULL,
-    updated_by      UUID NOT NULL,
+    created_by      UUID,
+    updated_by      UUID,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 CREATE INDEX idx_ms_group ON t_model_service(service_group);
 CREATE INDEX idx_ms_protocol ON t_model_service(protocol);
 CREATE INDEX idx_ms_status ON t_model_service(status);
-COMMENT ON TABLE t_model_service IS '模型服务渠道配置表（管理端接入，Web版唯一数据源）';
+COMMENT ON TABLE t_model_service IS '模型服务渠道配置表（Web版唯一数据源，service_group=SEARCH 为搜索引擎）';
 ```
 
 #### 7.3.2 多 Key 明细表 `t_model_key`
@@ -1075,19 +1079,20 @@ COMMENT ON TABLE t_model_key IS '单渠道多 API Key 明细表；删除单 Key 
 ```sql
 CREATE TABLE t_channel_health (
     id              BIGSERIAL PRIMARY KEY,
-    service_code    VARCHAR(64) NOT NULL REFERENCES t_model_service(service_code) ON DELETE CASCADE,
-    check_type      VARCHAR(16) NOT NULL,            -- SCHEDULED/MANUAL
+    service_id      BIGINT NOT NULL,                 -- 不设外键，避免健康记录与渠道删除耦合
+    service_code    VARCHAR(64) NOT NULL,
+    check_type      VARCHAR(16) NOT NULL,            -- SCHEDULED/MANUAL/BATCH
+    check_result    VARCHAR(24) NOT NULL,            -- SUCCESS/FAIL_AUTH/FAIL_TIMEOUT/...
+    latency_ms      BIGINT,
     http_status     INTEGER,
-    latency_ms      INTEGER NOT NULL,
-    success         BOOLEAN NOT NULL,
-    error_type      VARCHAR(32),                     -- NETWORK/AUTH/RATE_LIMIT/UPSTREAM_ERROR/PROTOCOL_ERROR/TIMEOUT
-    error_message   TEXT,
-    triggered_ban   BOOLEAN NOT NULL DEFAULT FALSE,
+    message         VARCHAR(500),
+    used_key_id     BIGINT,
     checked_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-CREATE INDEX idx_ch_service_code ON t_channel_health(service_code);
-CREATE INDEX idx_ch_checked_at ON t_channel_health(checked_at DESC);
-COMMENT ON TABLE t_channel_health IS '渠道健康检测历史（每 10 分钟并发检测 5 个）；仅保留最近 30 天';
+CREATE INDEX idx_ch_service_id ON t_channel_health(service_id);
+CREATE INDEX idx_ch_checked_at ON t_channel_health(checked_at);
+CREATE INDEX idx_ch_result ON t_channel_health(check_result);
+COMMENT ON TABLE t_channel_health IS '渠道健康检测历史（独立表避免 model_service 主表膨胀）';
 ```
 
 #### 7.3.4 审计日志表 `t_audit_log`
@@ -1095,35 +1100,32 @@ COMMENT ON TABLE t_channel_health IS '渠道健康检测历史（每 10 分钟�
 ```sql
 CREATE TABLE t_audit_log (
     id              BIGSERIAL PRIMARY KEY,
-    audit_id        UUID NOT NULL UNIQUE,
-    operator_id     UUID NOT NULL,
-    operator_name   VARCHAR(64) NOT NULL,
-    target_type     VARCHAR(32) NOT NULL,            -- MODEL_SERVICE/MODEL_KEY/USER/PERMISSION
-    target_id       VARCHAR(128) NOT NULL,
-    op_type         VARCHAR(16) NOT NULL,            -- CREATE/UPDATE/DELETE/ENABLE/DISABLE/TEST/EXPORT
-    before_snapshot JSONB,                            -- 脱敏
-    after_snapshot  JSONB,                            -- 脱敏
-    client_ip       VARCHAR(64),
-    user_agent      VARCHAR(512),
-    confirmed       BOOLEAN NOT NULL DEFAULT FALSE,
-    op_result       VARCHAR(8) NOT NULL DEFAULT 'SUCCESS',
-    fail_reason     TEXT,
+    user_id         UUID,
+    user_account    VARCHAR(64),
+    module          VARCHAR(32) NOT NULL,            -- ADMIN_USER/ADMIN_ROLE/MODEL_SERVICE/MODEL_KEY/SEARCH_GLOBAL
+    action          VARCHAR(32) NOT NULL,            -- CREATE/UPDATE/DELETE/ENABLE/DISABLE/RESUME/TEST/LOGIN
+    target_type     VARCHAR(32),
+    target_id       BIGINT,
+    target_label    VARCHAR(256),
+    before_snapshot JSONB,                            -- 敏感字段脱敏
+    after_snapshot  JSONB,
+    ip_address      VARCHAR(64),
+    user_agent      VARCHAR(500),
     created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
-CREATE INDEX idx_audit_operator ON t_audit_log(operator_id);
+CREATE INDEX idx_audit_module_action ON t_audit_log(module, action);
 CREATE INDEX idx_audit_target ON t_audit_log(target_type, target_id);
-CREATE INDEX idx_audit_op_type ON t_audit_log(op_type);
-CREATE INDEX idx_audit_created ON t_audit_log(created_at DESC);
-COMMENT ON TABLE t_audit_log IS '管理端敏感操作审计（强制写入，不可修改/删除）';
+CREATE INDEX idx_audit_created ON t_audit_log(created_at);
+COMMENT ON TABLE t_audit_log IS '管理端操作审计日志（敏感操作强制留痕）';
 ```
 
 #### 7.3.5 敏感字段脱敏规则
 
 | 字段 | 存储方式 | 列表/详情返回 | 编辑提交规则 |
 |-----|---------|-------------|-------------|
-| `api_key` | AES-256-GCM 加密（`ENC:`前缀） | 脱敏 `sk-****1234`（仅前后各 4 字符） | 提交空字符串 = 不修改；提交明文 = 覆盖并重新加密 |
+| `api_key_cipher` | AES-256-GCM 加密（`ENC:`前缀） | 脱敏 `sk-****1234`（仅前后各 4 字符） | 提交空字符串 = 不修改；提交明文 = 覆盖并重新加密 |
 | `before_snapshot`/`after_snapshot` | JSON 序列化后写入 | 脱敏展示（嵌套字段递归处理） | — |
-| `client_ip` | 明文存储 | 管理员可见 | — |
+| `ip_address` | 明文存储 | 管理员可见 | — |
 
 ---
 
@@ -1322,7 +1324,7 @@ COMMENT ON TABLE t_audit_log IS '管理端敏感操作审计（强制写入，�
 
 | 组件名称 | 版本 | 来源/协议 | 用途 |
 |---------|-----|---------|-----|
-| **JDK (BellSoft Liberica)** | **25** | GPLv2+CE, [bell-sw.com](https://bell-sw.com) | Java 运行环境（pom.xml `java.version=25`） |
+| **JDK** | **21** | LTS | Java 编译目标（pom.xml `java.version=21`） |
 | **Spring Boot** | 4.1.0 | Apache-2.0, [spring.io](https://spring.io/projects/spring-boot) | 后端框架基础 |
 | **Spring Data JPA** | 4.1.0 | Apache-2.0 | ORM 数据访问 |
 | **Spring Data JDBC** | 4.1.0 | Apache-2.0 | JDBC 数据访问 |

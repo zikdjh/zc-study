@@ -25,6 +25,9 @@ export const usePermissionStore = defineStore('permission', {
      */
     hasPerm: (state) => {
       return (code: PermissionCode | string): boolean => {
+        // 开发模式：禁用守卫，全部放行
+        const runtimeConfig = useRuntimeConfig()
+        if (runtimeConfig.public.devGuardDisabled) return true
         // 超级管理员直接放行
         const userStore = useUserStore()
         if (userStore.isSuperAdmin) return true
@@ -40,6 +43,9 @@ export const usePermissionStore = defineStore('permission', {
         codes: PermissionCode[] | string[],
         mode: 'every' | 'some' = 'every',
       ): boolean => {
+        // 开发模式：禁用守卫，全部放行
+        const runtimeConfig = useRuntimeConfig()
+        if (runtimeConfig.public.devGuardDisabled) return true
         const userStore = useUserStore()
         if (userStore.isSuperAdmin) return true
         if (!codes || codes.length === 0) return true
@@ -53,6 +59,16 @@ export const usePermissionStore = defineStore('permission', {
      */
     filterMenu: (state) => {
       return <T extends { permission?: PermissionCode; children?: T[] }>(items: T[]): T[] => {
+        // 开发模式：禁用守卫，全部菜单直接返回
+        const runtimeConfig = useRuntimeConfig()
+        if (runtimeConfig.public.devGuardDisabled) {
+          return items.map((item) => {
+            if (item.children && item.children.length > 0) {
+              return { ...item, children: (state as PermissionState).filterMenu(item.children) as T[] }
+            }
+            return item
+          })
+        }
         const userStore = useUserStore()
         return items
           .filter((item) => {

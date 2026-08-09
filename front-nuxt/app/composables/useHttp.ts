@@ -60,8 +60,8 @@ export function useHttp() {
         )
         const info = diagnose(errorType)
 
-        // 401 统一退出登录
-        if (errorType === 'AUTH_EXPIRED') {
+        // 401 统一退出登录（开发模式：保留 Mock 登录态，避免反复掉线）
+        if (errorType === 'AUTH_EXPIRED' && !runtimeConfig.public.devGuardDisabled) {
           userStore.clearLogin()
           usePermissionStore().clear()
         }
@@ -82,7 +82,8 @@ export function useHttp() {
         const errorType: ErrorType = inferErrorType(status, '', msg)
         const info = diagnose(errorType)
 
-        if (errorType === 'AUTH_EXPIRED') {
+        // 401 统一退出登录（开发模式：保留 Mock 登录态）
+        if (errorType === 'AUTH_EXPIRED' && !runtimeConfig.public.devGuardDisabled) {
           userStore.clearLogin()
           usePermissionStore().clear()
         }
@@ -110,7 +111,8 @@ export function useHttp() {
   ): Promise<T> => {
     if (!instance) throw new Error('useHttp is client-only')
     const res = await instance.get<ApiResponse<T>>(url, { ...config, params })
-    return (res.data as unknown as ApiResponse<T>).data as T
+    // The response interceptor returns the business envelope itself.
+    return (res.data as unknown as T)
   }
 
   /**
@@ -123,7 +125,7 @@ export function useHttp() {
   ): Promise<T> => {
     if (!instance) throw new Error('useHttp is client-only')
     const res = await instance.post<ApiResponse<T>>(url, data, config)
-    return (res.data as unknown as ApiResponse<T>).data as T
+    return (res.data as unknown as T)
   }
 
   /**
@@ -136,7 +138,7 @@ export function useHttp() {
   ): Promise<T> => {
     if (!instance) throw new Error('useHttp is client-only')
     const res = await instance.put<ApiResponse<T>>(url, data, config)
-    return (res.data as unknown as ApiResponse<T>).data as T
+    return (res.data as unknown as T)
   }
 
   /**
@@ -148,7 +150,7 @@ export function useHttp() {
   ): Promise<T> => {
     if (!instance) throw new Error('useHttp is client-only')
     const res = await instance.delete<ApiResponse<T>>(url, config)
-    return (res.data as unknown as ApiResponse<T>).data as T
+    return (res.data as unknown as T)
   }
 
   /**
