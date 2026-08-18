@@ -39,4 +39,4 @@ Follow the history's Conventional Commit style: `feat(m1): ...`, `fix(storage): 
 
 ## Security & Configuration Tips
 
-Do not commit secrets or local overrides. Use ignored `.env*` and `application-local.yaml` files for credentials. Review Flyway migrations before changing schema-backed search configuration.
+Do not commit secrets or local overrides. Use ignored `.env*` and `application-local.yaml` files for credentials. Review Flyway migrations before changing schema-backed search configuration. Search providers are fixed to AnySearch, Tavily, Exa, Querit, Firecrawl, Doubao, and local SearXNG (`http://localhost:8180`); manage encrypted multi-key records through `/admin/search`, while SearXNG is keyless, and never add provider credentials to source files.

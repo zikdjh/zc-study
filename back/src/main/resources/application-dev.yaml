@@ -104,12 +104,13 @@ app.storage:
 
 # ============ 搜索 API 配置【已迁移到数据字典，本处仅作为开发/联调期文档参考】============
 # ⚠️ 说明：profile=dev/prod 不再读取 app.search，唯一真相源是数据字典：
-#    搜索引擎渠道 → t_model_service（service_group='SEARCH'，protocol=ANYSEARCH/DOUBAO/TAVILY）
+#    搜索引擎渠道 → t_model_service（service_group='SEARCH'，固定 protocol=ANYSEARCH/TAVILY/EXA/QUERIT/FIRECRAWL/DOUBAO/SEARXNG）
 #    全局参数     → t_search_global_config（单例表 id=1：路由策略/主引擎/交叉验证）
 #    API Key      → t_model_key.api_key_cipher（AES-256-GCM 加密，ENC: 前缀）
-#    Doubao AK/SK → t_model_service.extra_config JSONB：{"ak":"...","sk":"..."}
+#    SearXNG      → 本地免密钥服务，固定地址 http://localhost:8180
 #
-# Flyway V1__A0_init_model_service_tables.sql 已预置 4 条默认渠道，管理员在管理端填入密钥即可生效
+# Flyway V1~V4 建立基础表；V5 固定云搜索目录；V6 注册本地 SearXNG。
+# 云供应商 Key 通过管理端写入 t_model_key 并 AES-256-GCM 加密，SearXNG 不需要 Key。
 
 # ============ 健康检查配置 ============
 app.health:

@@ -29,7 +29,7 @@ public interface SearchProvider {
      * 执行搜索
      *
      * @param request 归一化搜索请求（业务层传入）
-     * @param config  当前引擎配置（含 baseUrl/apiKey/ak/sk/timeout 等）
+     * @param config  当前引擎配置（含固定 baseUrl、当前 API Key 和 timeout 等）
      * @return 归一化搜索响应
      */
     SearchResponse search(SearchRequest request, com.back.search.domain.model.SearchEngineConfig config);

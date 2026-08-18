@@ -9,17 +9,20 @@ import com.back.interfaces.admin.search.dto.SearchTestResultItem;
 import com.back.search.domain.model.ChannelHealth;
 import com.back.search.domain.model.ModelKey;
 import com.back.search.domain.model.ModelService;
+import com.back.search.domain.model.SearchEngineConfig;
+import com.back.search.domain.model.SearchRequest;
+import com.back.search.domain.model.SearchResponse;
+import com.back.search.domain.model.SearchResultItem;
+import com.back.search.domain.port.SearchProvider;
+import com.back.search.infrastructure.provider.SearchProviderFactory;
 import com.back.search.infrastructure.persistence.repository.ChannelHealthRepository;
 import com.back.search.infrastructure.persistence.repository.ModelKeyRepository;
 import com.back.search.infrastructure.persistence.repository.ModelServiceRepository;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.client.RestClient;
 
 import java.time.OffsetDateTime;
 import java.util.*;
@@ -50,9 +53,7 @@ public class HealthCheckService {
     private final ChannelBanService banService;
     private final HealthProperties healthProps;
     private final CryptoUtil cryptoUtil;
-
-    private final RestClient restClient = RestClient.create();
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final SearchProviderFactory providerFactory;
 
     // 批量任务内存存储（生产建议落 DB t_test_task，此处简化）
     private final Map<String, BatchTaskState> batchTasks = new ConcurrentHashMap<>();
@@ -199,31 +200,29 @@ public class HealthCheckService {
                 ModelKey k = keys.get(0);
                 usedKeyId = k.getId();
             }
-            // Search 用 num=1 的真实检索请求，响应中必须至少有一条可解析结果。
-            Map<String, Object> body = buildMinimalRequest(ms.getProtocol(), query, testNum);
-            RestClient.RequestHeadersSpec<?> spec = buildRequestSpec(ms, body, keys.isEmpty() ? null : keys.get(0));
-            RestClient.ResponseSpec resp = spec.retrieve();
-            String raw = resp.toEntity(String.class).getBody();
-            httpStatus = 200;
-            if (raw == null || raw.isBlank()) {
-                result = HealthCheckResultEnum.FAIL_PROTOCOL;
-                message = "响应体为空";
+            SearchEngineConfig config = buildEngineConfig(ms, keys.isEmpty() ? null : keys.get(0));
+            SearchProvider provider = providerFactory.require(ms.getProtocol());
+            SearchResponse response = provider.search(SearchRequest.builder()
+                    .query(query)
+                    .resourceType("doc")
+                    .topK(Math.max(1, Math.min(testNum, 10)))
+                    .language("auto")
+                    .build(), config);
+            httpStatus = Boolean.TRUE.equals(response.getSuccess()) ? 200 : null;
+            if (!Boolean.TRUE.equals(response.getSuccess())) {
+                result = toHealthResult(response.getErrorCode());
+                message = response.getErrorMessage();
             } else {
-                probe = parseSearchResults(ms.getProtocol(), raw);
+                probe = toSearchProbe(response.getItems());
                 if (probe.resultCount() == 0) {
                     result = HealthCheckResultEnum.FAIL_PROTOCOL;
                     message = "检索未返回结果";
                 } else {
                     result = HealthCheckResultEnum.SUCCESS;
                     message = "检索成功，关键词“" + query + "”返回 " + probe.resultCount() + " 条结果";
-                    if (!probe.sampleTitles().isEmpty()) {
-                        message += "；示例：" + String.join("；", probe.sampleTitles());
-                    }
+                    if (!probe.sampleTitles().isEmpty()) message += "；示例：" + String.join("；", probe.sampleTitles());
                 }
             }
-        } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
-            result = HealthCheckResultEnum.FAIL_PROTOCOL;
-            message = "搜索结果 JSON 解析失败：" + ex.getOriginalMessage();
         } catch (IllegalArgumentException ex) {
             result = HealthCheckResultEnum.FAIL_PROTOCOL;
             message = ex.getMessage();
@@ -301,35 +300,54 @@ public class HealthCheckService {
     }
 
     private boolean needApiKey(String protocol) {
-        if (protocol == null) return true;
-        // Doubao 通过 AK/SK V4 签名鉴权，不走 Bearer Key；但本实现也在 extraConfig
-        return true;
+        return protocol == null || !"SEARXNG".equalsIgnoreCase(protocol.trim());
     }
 
-    private Map<String, Object> buildMinimalRequest(String protocol, String query, int num) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        switch (protocol.toUpperCase(Locale.ROOT)) {
-            case "ANYSEARCH" -> {
-                body.put("query", query);
-                body.put("max_results", num);
-                body.put("format", "json");
+    private SearchEngineConfig buildEngineConfig(ModelService service, ModelKey key) {
+        SearchEngineConfig config = new SearchEngineConfig();
+        config.setEngineCode(service.getProtocol());
+        config.setDisplayName(service.getServiceName());
+        config.setEnabled(true);
+        config.setBaseUrl(service.getBaseUrl());
+        config.setTimeoutMs(service.getTimeoutMs());
+        config.setMaxRetries(service.getMaxRetries());
+        config.setExtra(service.getExtraConfig() == null ? Map.of() : new LinkedHashMap<>(service.getExtraConfig()));
+        if (key != null) config.setApiKey(cryptoUtil.decrypt(key.getApiKeyCipher()));
+        return config;
+    }
+
+    private HealthCheckResultEnum toHealthResult(String errorCode) {
+        if (errorCode == null) return HealthCheckResultEnum.FAIL_UNKNOWN;
+        return switch (errorCode) {
+            case "AUTH" -> HealthCheckResultEnum.FAIL_AUTH;
+            case "QUOTA" -> HealthCheckResultEnum.FAIL_QUOTA;
+            case "TIMEOUT" -> HealthCheckResultEnum.FAIL_TIMEOUT;
+            case "UPSTREAM" -> HealthCheckResultEnum.FAIL_PROTOCOL;
+            default -> HealthCheckResultEnum.FAIL_UNKNOWN;
+        };
+    }
+
+    private SearchProbe toSearchProbe(List<SearchResultItem> source) {
+        List<SearchResultItem> items = source == null ? List.of() : source;
+        List<String> titles = new ArrayList<>(3);
+        List<SearchTestResultItem> resultItems = new ArrayList<>(items.size());
+        for (SearchResultItem item : items) {
+            if (item.getTitle() != null && !item.getTitle().isBlank() && titles.size() < 3) {
+                titles.add(item.getTitle().length() > 80 ? item.getTitle().substring(0, 80) + "..." : item.getTitle());
             }
-            case "DOUBAO" -> {
-                body.put("Query", query);
-                body.put("Count", num);
-                body.put("SearchType", "web");
-            }
-            case "TAVILY" -> {
-                body.put("query", query);
-                body.put("max_results", num);
-                body.put("search_depth", "basic");
-            }
-            default -> {
-                body.put("query", query);
-                body.put("num", num);
-            }
+            SearchTestResultItem result = new SearchTestResultItem();
+            result.setRank(item.getRank());
+            result.setTitle(item.getTitle());
+            result.setUrl(item.getUrl());
+            result.setSource(item.getSource());
+            result.setSnippet(item.getSnippet());
+            result.setFullContent(item.getFullContent());
+            result.setPublishedAt(item.getPublishedAt());
+            result.setAuthor(item.getAuthor());
+            result.setScore(item.getScore());
+            resultItems.add(result);
         }
-        return body;
+        return new SearchProbe(resultItems.size(), titles, resultItems);
     }
 
     private String requireTestQuery(String query) {
@@ -343,86 +361,8 @@ public class HealthCheckService {
         return normalized;
     }
 
-    private SearchProbe parseSearchResults(String protocol, String raw) throws Exception {
-        JsonNode root = objectMapper.readTree(raw);
-        JsonNode results = switch (String.valueOf(protocol).toUpperCase(Locale.ROOT)) {
-            case "ANYSEARCH" -> firstArray(root, new String[]{"data", "results"}, new String[]{"results"}, new String[]{"data"});
-            case "DOUBAO" -> firstArray(root, new String[]{"Result", "WebResults"}, new String[]{"Result", "Items"}, new String[]{"data", "results"}, new String[]{"Result", "WebPages"}, new String[]{"Items"}, new String[]{"results"}, new String[]{"items"}, new String[]{"data"});
-            case "TAVILY" -> firstArray(root, new String[]{"results"}, new String[]{"data", "results"});
-            default -> firstArray(root, new String[]{"results"}, new String[]{"data", "results"}, new String[]{"items"}, new String[]{"data"});
-        };
-        if (results == null) {
-            return new SearchProbe(0, List.of(), List.of());
-        }
-        List<String> titles = new ArrayList<>(3);
-        List<SearchTestResultItem> items = new ArrayList<>(results.size());
-        int rank = 1;
-        for (JsonNode item : results) {
-            String title = firstText(item, "title", "Title", "name");
-            if (!title.isBlank()) titles.add(title.length() > 80 ? title.substring(0, 80) + "..." : title);
-            SearchTestResultItem resultItem = new SearchTestResultItem();
-            resultItem.setRank(rank++);
-            resultItem.setTitle(title);
-            resultItem.setUrl(firstText(item, "url", "Url", "link", "Link"));
-            resultItem.setSource(firstText(item, "source", "Source", "siteName", "site_name", "SiteName"));
-            resultItem.setSnippet(firstText(item, "snippet", "Snippet", "summary", "Summary", "content", "Content", "abstract", "Abstract"));
-            resultItem.setFullContent(firstText(item, "fullContent", "full_content", "raw_content", "content", "Content"));
-            resultItem.setPublishedAt(firstText(item, "publishedAt", "published_at", "published_date", "datePublished", "date"));
-            resultItem.setAuthor(firstText(item, "author", "Author"));
-            JsonNode score = firstNode(item, "score", "Score", "relevance", "Relevance");
-            if (score != null && score.isNumber()) resultItem.setScore(score.asDouble());
-            items.add(resultItem);
-        }
-        return new SearchProbe(results.size(), titles.subList(0, Math.min(3, titles.size())), items);
-    }
-
-    private JsonNode firstArray(JsonNode root, String[]... paths) {
-        for (String[] path : paths) {
-            JsonNode current = root;
-            for (String field : path) {
-                current = current == null ? null : current.get(field);
-            }
-            if (current != null && current.isArray()) return current;
-        }
-        return null;
-    }
-
-    private String firstText(JsonNode item, String... fields) {
-        for (String field : fields) {
-            JsonNode value = item.get(field);
-            if (value != null && value.isTextual() && !value.asText().isBlank()) return value.asText();
-        }
-        return "";
-    }
-
-    private JsonNode firstNode(JsonNode item, String... fields) {
-        for (String field : fields) {
-            JsonNode value = item.get(field);
-            if (value != null && !value.isNull()) return value;
-        }
-        return null;
-    }
-
     private record SearchProbe(int resultCount, List<String> sampleTitles,
                                List<SearchTestResultItem> results) {}
-
-    private RestClient.RequestHeadersSpec<?> buildRequestSpec(ModelService ms, Map<String, Object> body, ModelKey key) {
-        String baseUrl = ms.getBaseUrl() == null ? "" : ms.getBaseUrl();
-        String endpoint = switch (String.valueOf(ms.getProtocol()).toUpperCase(Locale.ROOT)) {
-            case "ANYSEARCH" -> "/v1/search";
-            case "DOUBAO" -> "/search_api/web_search";
-            default -> "/search";
-        };
-        String url = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) + endpoint
-                : baseUrl + endpoint;
-        RestClient.RequestBodySpec spec = restClient.post().uri(url);
-        if (key != null) {
-            spec.header("Authorization", "Bearer " + cryptoUtil.decrypt(key.getApiKeyCipher()));
-        }
-        spec.contentType(org.springframework.http.MediaType.APPLICATION_JSON);
-        spec.body(body);
-        return spec;
-    }
 
     private Object[] classifyException(Exception ex) {
         String msg = ex.getMessage() == null ? "" : ex.getMessage();

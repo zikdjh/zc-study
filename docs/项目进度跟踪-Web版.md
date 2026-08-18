@@ -104,8 +104,8 @@ Gate Web-Done |                                      ✅ (第12周末)
 
 | 任务号 | 工作内容 | 预计 PD | 负责人 | 状态 | 计划周 | 实际完成 | 交付物 | 备注 |
 |-------|---------|--------|-------|-----|-------|---------|-------|-----|
-| P6.1 | AnySearch + Bocha SearchAdaptor（2 个主引擎）+ 交叉验证器 CrossValidator | 2.5 | 后端工程师 B | ⬜ | 第4-5周 | — | 2 个 SearchAdaptor + CrossValidator.java | 关键路径节点；余弦 ≥0.92，≥2 引擎一致 |
-| P6.2 | Doubao + Tavily SearchAdaptor（第 3、4 引擎）；不一致时 Doubao 追加投票 | 2 | 后端工程师 B | ⬜ | 第5-6周 | — | 2 个 SearchAdaptor | — |
+| P6.1 | 固定搜索供应商目录：AnySearch、Tavily、Exa、Querit、Firecrawl、Doubao、SearXNG；统一 SearchProvider 适配器 | 2.5 | 后端工程师 B | ✅ | 2026-08-18 | 2026-08-18 | `SearchProviderCatalog` + 7 个 Provider | 云供应商使用加密多 Key；SearXNG 为 `http://localhost:8180` 免 Key 服务 |
+| P6.2 | 搜索测试复用生产 Provider 链路，输入关键词获取并展示完整结果；统一健康错误分类 | 2 | 后端工程师 B | ✅ | 2026-08-18 | 2026-08-18 | `HealthCheckService` + 管理端 Markdown 结果展示 | 不再使用端口/HEAD 探活 |
 | P6.3 | 搜索网关接入统一 GatewayController + SearchApiProperties AGENT_DIRECTED 策略保留 | 1 | 架构师/TL | ⬜ | 第6周 | — | /search 端点 + 路由策略 | Gate 4 依赖 |
 | **P6 合计** | | **5.5 PD** | | ⬜ | | | | |
 
@@ -161,7 +161,7 @@ Gate Web-Done |                                      ✅ (第12周末)
 | 任务号 | 工作内容 | 预计 PD | 负责人 | 状态 | 计划周 | 实际完成 | 交付物 | 备注 |
 |-------|---------|--------|-------|-----|-------|---------|-------|-----|
 | A0-1 | 权限架构：前端 router.beforeEach + v-perm；后端 FilterChain + @PreAuthorize | 1 | 后端工程师 A + 前端 A | 🔄 | 第1周 | 2026-08-08 (前端部分 ✅；后端 A0-A1 宽松配置已就绪) | 前端：auth.global.ts 路由守卫 + v-perm 指令插件 + usePermission composable + PermissionGuard 组件（3 层权限 前端齐活）；后端：SecurityConfig 已启用 Method Security，当前 `/api/**` 临时放行，A7 收紧为 JWT + 14 权限码 | 前端 4 权限控制物 100% 落地 |
-| A0-2 | 管理端 9 张表 DDL（T-10/11/13/14/15 + T-01/16/18/19）Flyway PG 脚本 | 1 | 后端工程师 A | 🔄 | 第1周 | 2026-08-08（V1-V3 已存在） | 已迁移：t_model_service、t_model_key、t_search_global_config（V1）；t_channel_health、t_audit_log（V2）；V3 同步 4 个搜索 Provider 官方端点元数据。其余计划表待补齐 | 当前 schema 以 V1-V3 为准 |
+| A0-2 | 管理端 9 张表 DDL（T-10/11/13/14/15 + T-01/16/18/19）Flyway PG 脚本 | 1 | 后端工程师 A | 🔄 | 第1周 | 2026-08-18（V1-V6 已存在） | 已迁移：搜索配置基础表（V1）、健康与审计表（V2）、Provider 元数据与清理（V3-V5）、本地 SearXNG（V6）。其余计划表待补齐 | 当前 schema 以 V1-V6 为准 |
 | A0-3 | Admin 登录 + JWT；通用 Layout 组件（AdminLayout/Sidebar/Header/PermissionGuard） | 1 | 前端 A + 后端 A | 🔄 | 第1-2周 | 2026-08-08 (前端部分 ✅) | 前端：4 布局组件 + 登录页(修复TDesign图标导入路径) + 7 模块 18 页面骨架 + 1 仪表盘 Mock + 3 Pinia Store + 8 composable + 8 类错误自诊断；后端 JWT 登录接口待开工 | 前端 A0 骨架 100% 可运行；登录页图标 500 错误已修复 |
 | **A0 合计** | | **3 PD** | | 🔄 | | | ~2 PD 完成（前端侧 1.5 PD + 建表 0.5 PD） | Gate 1 基础
 
@@ -210,7 +210,7 @@ Gate Web-Done |                                      ✅ (第12周末)
 
 | 任务号 | 工作内容 | 预计 PD | 负责人 | 状态 | 计划周 | 实际完成 | 交付物 | 备注 |
 |-------|---------|--------|-------|-----|-------|---------|-------|-----|
-| A5-1 | 后端：SearchAdaptor 4 引擎配置 CRUD；AGENT_DIRECTED 路由策略说明；交叉验证参数 | 1 | 后端工程师 B | ⬜ | 第7周 | — | SearchConfigController | — |
+| A5-1 | 后端：固定 7 供应商目录与配置读取；AGENT_DIRECTED 路由策略说明；交叉验证参数 | 1 | 后端工程师 B | ✅ | 2026-08-18 | 2026-08-18 | `SearchProviderCatalog` + `SearchAdminController` | 云供应商多 Key 加密；SearXNG 免 Key |
 | A5-2 | 前端：SearchEngineCard 4 卡片 + CrossValidateSettings 参数表单；测试按钮 | 1 | 前端 A/B | ⬜ | 第7-8周 | — | 2 专用组件 | Gate 4 依赖 |
 | **A5 合计** | | **2 PD** | | ⬜ | | | | Gate 4 达成 ✅ 学生端防幻觉交叉验证生效 |
 
@@ -277,7 +277,7 @@ Gate Web-Done |                                      ✅ (第12周末)
 | M1-01 | Maven 多模块搭建：back/{common,gateway,profile,resource,path,tutor,assessment,admin,infra} + `@Profile` 切换骨架 | 1 | 架构师/TL | ⬜ | 第1周 | — | pom.xml 多模块继承 | — |
 | M1-02 | 6 个 SPI 接口定义 + **Web 版 Impl 完成**（Milvus/RustFS/Redis/DbModelConfig/DbSearchConfig/JWT）；本地版 Impl 延后至 M5（已从本阶段移除） | 2 | 架构师/TL + 后端 B | 🔄 | 第1-2周 | — | 6 个 SPI 接口 + 6 Web Impl | **FileStorageService 子任务完成**（1 SPI+4 DTO+1 Template+1 Web Impl+1 AutoConfig+23 UT ✅）；**SearchConfigService 子任务完成**（1 SPI+2 DTO+3 Entity+3 Repository+1 Web Impl+1 Verifier+1 Flyway V1 ✅）；剩余 Milvus/Redis/DbModelConfig/JWT 4 个子任务待启动 |
 | M1-03 | 配置文件：application.yaml（公共）+ application-dev.yaml（PG/Redis/Milvus/DB/JWT 完整）；**5 个 @ConfigurationProperties 配置类 + @ConfigurationPropertiesScan 激活**（SearchProperties 已删除，搜索配置迁移 DB） | 1.5 | 架构师/TL | ✅ | 第2周 | 2026-08-08 | 2 yaml + pom.xml Milvus SDK + 5 Properties.java + BackApplication 增强（移除 WebJpaConfig @Profile 条件） | **硬约束 6/6 合规，Maven BUILD SUCCESS，配置类编译 0 错误；搜索 YAML→DB 迁移完成；application-local.yaml 已删除** |
-| M1-04 | 数据库初始化：Flyway **PG 版**脚本（T-01~T-09 业务表 + T-17 t_task 长任务表）+ schema=agent-study 配置 | 1.5 | 后端工程师 B | 🔄 | 第2周 | 2026-08-08（V1-V3 已存在） | 当前迁移已覆盖 5 张管理端/搜索配置与运维表；业务表及 `t_task` 仍待创建 | 仅 PostgreSQL 方言；当前 schema 以 V1-V3 为准 |
+| M1-04 | 数据库初始化：Flyway **PG 版**脚本（T-01~T-09 业务表 + T-17 t_task 长任务表）+ schema=agent-study 配置 | 1.5 | 后端工程师 B | 🔄 | 第2周 | 2026-08-18（V1-V6 已存在） | 当前迁移已覆盖搜索配置、健康与审计表以及固定供应商目录；业务表及 `t_task` 仍待创建 | 仅 PostgreSQL 方言；当前 schema 以 V1-V6 为准 |
 | M1-05 | 后端 profile=dev 启动冒烟；网关可透传 LLM 请求 | 0.5 | 架构师/TL | ⬜ | 第2周末 | — | 启动日志无报错；LLM 透传成功 | Gate 1 配合项 |
 | **M1 合计** | | **~6.5 PD** | | 🔄 | | | | ~3.5 PD 完成（M1-03 ✅ + M1-02 RustFS+SearchConfig 2 子任务 ✅ + M1-04 V1 ✅） |
 
@@ -459,15 +459,15 @@ YAML 语法：Spring Boot 配置文件由 Spring Boot 自身解析，无 SnakeYA
 > - 3 Entity：[ModelService.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/search/domain/model/ModelService.java) + [ModelKey.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/search/domain/model/ModelKey.java) + [SearchGlobalConfig.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/search/domain/model/SearchGlobalConfig.java)
 > - 3 Repository：[ModelServiceRepository.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/search/infrastructure/persistence/repository/ModelServiceRepository.java) + [ModelKeyRepository.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/search/infrastructure/persistence/repository/ModelKeyRepository.java) + [SearchGlobalConfigRepository.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/search/infrastructure/persistence/repository/SearchGlobalConfigRepository.java)
 > - Web Impl：[DbSearchConfigServiceImpl.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/search/infrastructure/persistence/DbSearchConfigServiceImpl.java)（@Profile 条件已移除，默认实现）
-> - 启动校验：[SearchConfigMigrationVerifier.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/config/verifier/SearchConfigMigrationVerifier.java)
+> - 启动校验：[SearchConfigMigrationVerifier.java](file:///e:/JAVA/work/web/zc/agent/back/src/main/java/com/back/config/startup/SearchConfigMigrationVerifier.java)
 
 #### 架构变更：从 YAML 双版本 → DB 单源
 
 | 维度 | 迁移前（2026-08-07） | 迁移后（2026-08-08 ✅） |
 |-----|---------------------|----------------------|
-| **搜索配置源** | Web 版：app.search.*（YAML）；本地版：同 YAML | **唯一真相源 = DB 数据字典**：`t_model_service`（4 条渠道，service_group=SEARCH）+ `t_search_global_config`（单例 id=1，全局参数）+ `t_model_key`（api_key_cipher 加密） |
+| **搜索配置源** | Web 版：app.search.*（YAML）；本地版：同 YAML | **唯一真相源 = DB 数据字典**：`t_model_service`（7 条固定渠道，service_group=SEARCH）+ `t_search_global_config`（单例 id=1，全局参数）+ `t_model_key`（云供应商 api_key_cipher 加密；SearXNG 无 Key） |
 | **SearchConfigService 实现** | YamlSearchConfigServiceImpl（@Profile("local")）+ DbSearchConfigServiceImpl（@Profile("!local")） | **单一 DbSearchConfigServiceImpl**（无条件默认实现）；Yaml 实现类已删除 |
-| **SearchProperties** | 存在，@ConfigurationProperties(prefix="app.search")，含 4 引擎 Map | **已删除**（SearchProperties.java 文件删除 + application.yaml 对应段仅保留注释说明） |
+| **SearchProperties** | 存在，@ConfigurationProperties(prefix="app.search")，含 4 引擎 Map | **已删除**（搜索配置统一由 DB 数据字典管理，YAML 仅保留说明注释） |
 | **@Profile 条件注解** | BackApplication.WebJpaConfig / RustfsAutoConfiguration / RustFSFileStorageServiceImpl / DbSearchConfigServiceImpl 四处使用 `@Profile("!local")` 或 `@Profile("local")` | **全部移除**：BackApplication 合并 WebJpaConfig 注解到主类；Storage 相关 + Search Impl 均无条件激活 |
 | **application-local.yaml** | 存在（含搜索 YAML 配置段） | **已删除**（本地版整体延后至 M5，前 12 周不考虑） |
 
@@ -475,11 +475,11 @@ YAML 语法：Spring Boot 配置文件由 Spring Boot 自身解析，无 SnakeYA
 
 ```sql
 -- V1__A0_init_model_service_tables.sql
--- T-10 t_model_service：模型/搜索渠道表（21 字段，含 extra_config JSONB 承载 Doubao AK/SK）
+-- T-10 t_model_service：模型/搜索渠道表（21 字段，固定 7 个搜索供应商）
 -- T-11 t_model_key：多 Key 明细表（含 api_key_cipher AES-256-GCM 加密字段，ENC: 前缀）
 -- T-搜索全局 t_search_global_config：单例表（路由策略/主引擎/交叉验证阈值/投票权重 4 大类参数）
 ```
-预置 4 条搜索引擎默认渠道（service_group='SEARCH'，protocol=ANYSEARCH/BOCHA/DOUBAO/TAVILY），管理员在管理端填入 Key 后即可生效。
+固定 7 条搜索渠道（service_group='SEARCH'，protocol=ANYSEARCH/TAVILY/EXA/QUERIT/FIRECRAWL/DOUBAO/SEARXNG）；管理员只为云供应商在管理端填入 Key，SearXNG 直接使用本地端点。
 
 #### 删除文件清单（本地版相关）
 
@@ -497,7 +497,7 @@ YAML 语法：Spring Boot 配置文件由 Spring Boot 自身解析，无 SnakeYA
 ✅ 启动校验 Verifier：ApplicationReadyEvent 触发，打印当前配置：
    Profile = dev/prod
    配置实现类 = DbSearchConfigServiceImpl（读 DB 数据字典 ✅）
-   预置 4 搜索引擎渠道 = ANYSEARCH + BOCHA + DOUBAO + TAVILY（管理员填 Key 后生效）
+   固定 7 搜索引擎渠道 = ANYSEARCH + TAVILY + EXA + QUERIT + FIRECRAWL + DOUBAO + SEARXNG
 ✅ 无遗留 @Profile("local") / @Profile("!local") 注解（grep 搜索 0 命中）
 ```
 
@@ -553,7 +553,7 @@ YAML 语法：Spring Boot 配置文件由 Spring Boot 自身解析，无 SnakeYA
 | | AuditLogTable | 审计日志表格 + 详情抽屉 JSON Diff | ⬜ | ⬜ | A6 |
 | | UserRoleTable | 用户角色表格 + 角色切换二次确认 | ⬜ | ⬜ | A6 |
 | | PermissionMatrix | 14 权限码矩阵复选框（预留） | ⬜ | ⬜ | A7 |
-| | SearchEngineCard | 搜索引擎配置卡片 + AK/SK 加密 + 测试 | ⬜ | ⬜ | A5 |
+| | SearchEngineCard | 搜索引擎配置卡片 + 云供应商多 Key 加密 + SearXNG 免 Key + 真实关键词测试 | ✅ | ✅ | A5 |
 | | CrossValidateSettings | 交叉验证参数表单 | ⬜ | ⬜ | A5 |
 | **组件合计** | 27 组件 | | **0/27** | **0/27** | |
 

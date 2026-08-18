@@ -8,6 +8,8 @@ import com.back.shared.util.CryptoUtil;
 import com.back.shared.util.KeySelector;
 import com.back.interfaces.admin.search.dto.SearchEngineSaveRequest;
 import com.back.interfaces.admin.search.dto.SearchGlobalConfigSaveRequest;
+import com.back.interfaces.admin.search.dto.ModelKeySaveRequest;
+import com.back.search.domain.model.ModelKey;
 import com.back.search.domain.model.ModelService;
 import com.back.search.domain.model.SearchGlobalConfig;
 import com.back.search.infrastructure.persistence.DbSearchConfigServiceImpl;
@@ -37,7 +39,8 @@ import static org.mockito.Mockito.*;
  *
  * <p>覆盖：
  * <ul>
- *   <li>saveEngine：新增(编码不存在) / 编码重复抛异常 / 编辑时 id 不存在抛异常</li>
+ *   <li>saveEngine：固定目录不可新增 / 编辑时强制使用目录字段 / id 不存在抛异常</li>
+ *   <li>saveKey：云供应商 Key 加密保存 / SearXNG 禁止配置 Key</li>
  *   <li>saveGlobalSettings：同意数<1 抛异常 / 余弦越界抛异常 / 正常保存返回正确值</li>
  * </ul>
  */
@@ -60,69 +63,17 @@ class DbSearchConfigServiceMockTest {
     // ============================================================
 
     @Nested
-    @DisplayName("saveEngine 搜索引擎 CRUD")
+    @DisplayName("saveEngine 固定搜索供应商配置")
     class SaveEngineTests {
 
         @Test
-        @DisplayName("新增引擎：编码不存在时应该保存并返回 VO")
-        void should_save_new_engine_when_code_not_duplicate() {
-            // Given
+        @DisplayName("固定目录不允许新增任意供应商")
+        void should_reject_new_provider() {
             SearchEngineSaveRequest req = new SearchEngineSaveRequest();
-            req.setServiceCode("ANYSEARCH");
-            req.setServiceName("AnySearch");
-            req.setProtocol("anysearch");
-            req.setBaseUrl("https://api.anysearch.test/v1");
-            req.setPriority("PRIMARY");
-            req.setWeight(100);
-            req.setTimeoutMs(15000);
-            req.setMaxRetries(2);
-            req.setKeyStrategy("ROUND_ROBIN");
-            req.setAutoBan(true);
-            req.setStatus("ENABLED");
-            req.setAk("test-ak-plain");
-            req.setSk("test-sk-plain");
-
-            when(modelServiceRepo.existsByServiceCode("ANYSEARCH")).thenReturn(false);
-            when(cryptoUtil.encrypt("test-ak-plain")).thenReturn("ENC[ak]");
-            when(cryptoUtil.encrypt("test-sk-plain")).thenReturn("ENC[sk]");
-            when(modelServiceRepo.save(any(ModelService.class))).thenAnswer(inv -> {
-                ModelService ms = inv.getArgument(0);
-                ms.setId(11L);
-                return ms;
-            });
-
-            // When
-            var vo = searchConfigService.saveEngine(req);
-
-            // Then
-            assertNotNull(vo);
-            assertEquals(11L, vo.getId());
-            assertEquals("ANYSEARCH", vo.getServiceCode());
-            assertEquals("AnySearch", vo.getServiceName());
-            assertEquals("ANYSEARCH", vo.getProtocol());
-            assertEquals("ENABLED", vo.getStatus());
-            verify(modelServiceRepo, times(1)).save(argThat(ms ->
-                    "ANYSEARCH".equals(ms.getServiceCode())
-                            && "SEARCH".equals(ms.getServiceGroup())
-                            && ms.getExtraConfig() != null
-                            && "ENC[ak]".equals(ms.getExtraConfig().get("ak"))
-                            && "ENC[sk]".equals(ms.getExtraConfig().get("sk"))
-            ));
-            verify(keySelector, times(1)).resetCursor(11L);
-        }
-
-        @Test
-        @DisplayName("新增引擎：编码已存在时抛 ConfigException DUPLICATE_SERVICE_CODE")
-        void should_throw_when_service_code_duplicate() {
-            SearchEngineSaveRequest req = new SearchEngineSaveRequest();
-            req.setServiceCode("DOUBAO");
-            req.setServiceName("Doubao");
-            req.setProtocol("doubao");
-            when(modelServiceRepo.existsByServiceCode("DOUBAO")).thenReturn(true);
 
             ConfigException ex = assertThrows(ConfigException.class,
                     () -> searchConfigService.saveEngine(req));
-            assertEquals("DUPLICATE_SERVICE_CODE", ex.getCode());
+            assertEquals("FIXED_PROVIDER_CATALOG", ex.getCode());
             verify(modelServiceRepo, never()).save(any());
         }
 
@@ -131,7 +82,6 @@ class DbSearchConfigServiceMockTest {
         void should_throw_when_edit_id_not_found() {
             SearchEngineSaveRequest req = new SearchEngineSaveRequest();
             req.setId(999L);
-            req.setServiceName("Not Found");
             when(modelServiceRepo.findById(999L)).thenReturn(Optional.empty());
 
             assertThrows(ChannelNotFoundException.class,
@@ -140,37 +90,97 @@ class DbSearchConfigServiceMockTest {
         }
 
         @Test
-        @DisplayName("编辑引擎：id 存在时只覆盖提供的字段，空 AK/SK 不覆盖")
-        void should_partial_update_when_edit() {
-            // Given
+        @DisplayName("编辑引擎：目录字段固定，只更新运行参数")
+        void should_update_operational_fields_and_restore_catalog_values() {
             ModelService existing = new ModelService();
             existing.setId(2L);
             existing.setServiceCode("TAVILY");
             existing.setServiceGroup("SEARCH");
-            existing.setServiceName("Tavily Old");
+            existing.setProtocol("TAVILY");
+            existing.setServiceName("stale-name");
+            existing.setBaseUrl("https://stale.example");
+            existing.setPriority("P9");
+            existing.setWeight(1);
             existing.setStatus("ENABLED");
-            HashMap<String, Object> extra = new HashMap<>();
-            extra.put("ak", "ENC[old-ak]");
-            extra.put("sk", "ENC[old-sk]");
-            existing.setExtraConfig(extra);
             when(modelServiceRepo.findById(2L)).thenReturn(Optional.of(existing));
             when(modelServiceRepo.save(any(ModelService.class))).thenAnswer(inv -> inv.getArgument(0));
+            when(modelKeyRepo.findByServiceId(2L)).thenReturn(Collections.emptyList());
 
             SearchEngineSaveRequest req = new SearchEngineSaveRequest();
             req.setId(2L);
-            req.setServiceName("Tavily New"); // 仅修改名称
-            req.setAk(null); // null 不覆盖
-            req.setSk("");   // 空串也不覆盖
+            req.setTimeoutMs(12000);
+            req.setMaxRetries(4);
+            req.setKeyStrategy("random");
+            req.setAutoBan(false);
+            req.setStatus("disabled_manual");
+            req.setAffinityTtl(900);
 
-            // When
             var vo = searchConfigService.saveEngine(req);
 
-            // Then
-            assertEquals("Tavily New", vo.getServiceName());
+            assertEquals("Tavily", vo.getServiceName());
+            assertEquals("TAVILY", vo.getProtocol());
+            assertEquals("P1", vo.getPriority());
+            assertEquals(90, vo.getWeight());
             verify(modelServiceRepo).save(argThat(ms ->
-                    "ENC[old-ak]".equals(ms.getExtraConfig().get("ak"))
-                            && "ENC[old-sk]".equals(ms.getExtraConfig().get("sk"))
+                    "https://api.tavily.com".equals(ms.getBaseUrl())
+                            && ms.getTimeoutMs() == 12000
+                            && ms.getMaxRetries() == 4
+                            && "RANDOM".equals(ms.getKeyStrategy())
+                            && !ms.getAutoBan()
+                            && "DISABLED_MANUAL".equals(ms.getStatus())
+                            && ms.getAffinityTtl() == 900
             ));
+            verify(keySelector).resetCursor(2L);
+        }
+    }
+
+    @Nested
+    @DisplayName("saveKey 多 API Key 配置")
+    class SaveKeyTests {
+
+        @Test
+        @DisplayName("云供应商新增 Key 时加密并保存")
+        void should_encrypt_and_save_cloud_provider_key() {
+            ModelService service = managedService(3L, "EXA");
+            when(modelServiceRepo.findById(3L)).thenReturn(Optional.of(service));
+            when(cryptoUtil.encrypt("plain-test-key")).thenReturn("ENC[test]");
+            when(modelKeyRepo.save(any(ModelKey.class))).thenAnswer(inv -> {
+                ModelKey key = inv.getArgument(0);
+                key.setId(31L);
+                return key;
+            });
+
+            ModelKeySaveRequest req = new ModelKeySaveRequest();
+            req.setServiceId(3L);
+            req.setKeyLabel("secondary");
+            req.setApiKeyPlain("plain-test-key");
+
+            var vo = searchConfigService.saveKey(req);
+
+            assertEquals(31L, vo.getId());
+            assertEquals("secondary", vo.getKeyLabel());
+            verify(modelKeyRepo).save(argThat(key ->
+                    key.getServiceId() == 3L
+                            && "ENC[test]".equals(key.getApiKeyCipher())
+                            && "ENABLED".equals(key.getKeyStatus())
+            ));
+            verify(keySelector).resetCursor(3L);
+        }
+
+        @Test
+        @DisplayName("本地 SearXNG 禁止配置 API Key")
+        void should_reject_key_for_searxng() {
+            when(modelServiceRepo.findById(7L)).thenReturn(Optional.of(managedService(7L, "SEARXNG")));
+            ModelKeySaveRequest req = new ModelKeySaveRequest();
+            req.setServiceId(7L);
+            req.setApiKeyPlain("unused");
+
+            ConfigException ex = assertThrows(ConfigException.class,
+                    () -> searchConfigService.saveKey(req));
+
+            assertEquals("KEYLESS_PROVIDER", ex.getCode());
+            verify(modelKeyRepo, never()).save(any());
+            verify(cryptoUtil, never()).encrypt(anyString());
         }
     }
 
@@ -273,7 +283,20 @@ class DbSearchConfigServiceMockTest {
     @Test
     @DisplayName("listKeys：serviceId 下无 Key 返回空列表")
     void should_return_empty_keys_when_none() {
-        when(modelKeyRepo.findByServiceId(7L)).thenReturn(Collections.emptyList());
-        assertTrue(searchConfigService.listKeys(7L).isEmpty());
+        when(modelServiceRepo.findById(6L)).thenReturn(Optional.of(managedService(6L, "DOUBAO")));
+        when(modelKeyRepo.findByServiceId(6L)).thenReturn(Collections.emptyList());
+        assertTrue(searchConfigService.listKeys(6L).isEmpty());
+    }
+
+    private ModelService managedService(Long id, String protocol) {
+        ModelService service = new ModelService();
+        service.setId(id);
+        service.setServiceCode(protocol + "_DEFAULT");
+        service.setServiceName(protocol);
+        service.setProtocol(protocol);
+        service.setBaseUrl("https://example.invalid");
+        service.setServiceGroup("SEARCH");
+        service.setStatus("ENABLED");
+        return service;
     }
 }

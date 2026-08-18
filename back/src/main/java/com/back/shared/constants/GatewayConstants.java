@@ -23,6 +23,10 @@ public final class GatewayConstants {
     public static final String ENGINE_ANYSEARCH = "ANYSEARCH";
     public static final String ENGINE_DOUBAO = "DOUBAO";
     public static final String ENGINE_TAVILY = "TAVILY";
+    public static final String ENGINE_EXA = "EXA";
+    public static final String ENGINE_QUERIT = "QUERIT";
+    public static final String ENGINE_FIRECRAWL = "FIRECRAWL";
+    public static final String ENGINE_SEARXNG = "SEARXNG";
 
     // ============================================================
     // 状态值

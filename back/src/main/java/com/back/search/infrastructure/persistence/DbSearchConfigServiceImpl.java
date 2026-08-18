@@ -22,6 +22,7 @@ import com.back.search.infrastructure.persistence.repository.SearchGlobalConfigR
 import com.back.search.domain.port.SearchConfigService;
 import com.back.search.domain.model.SearchEngineConfig;
 import com.back.search.domain.model.SearchGlobalSettings;
+import com.back.search.domain.model.SearchProviderCatalog;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -120,57 +121,32 @@ public class DbSearchConfigServiceImpl implements SearchConfigService {
 
     @Override
     public Optional<SearchEngineDetailVO> getEngineDetail(Long id) {
-        return modelServiceRepo.findById(id).map(this::toDetailVO);
+        return modelServiceRepo.findById(id)
+                .filter(this::isManagedProvider)
+                .map(this::toDetailVO);
     }
 
     @Override
     @Transactional
     public SearchEngineDetailVO saveEngine(SearchEngineSaveRequest req) {
-        ModelService ms;
-        if (req.getId() != null) {
-            ms = modelServiceRepo.findById(req.getId())
-                    .orElseThrow(() -> new ChannelNotFoundException(req.getId()));
-        } else {
-            // 创建：校验 service_code 唯一性
-            if (modelServiceRepo.existsByServiceCode(req.getServiceCode())) {
-                throw new ConfigException("DUPLICATE_SERVICE_CODE", "渠道编码已存在：" + req.getServiceCode());
-            }
-            ms = new ModelService();
-            ms.setServiceCode(req.getServiceCode());
-            ms.setServiceGroup(GatewayConstants.GROUP_SEARCH);
+        if (req.getId() == null) {
+            throw new ConfigException("FIXED_PROVIDER_CATALOG", "搜索供应商目录固定，不允许新增供应商");
         }
-
-        if (req.getServiceName() != null) ms.setServiceName(req.getServiceName());
-        if (req.getProtocol() != null) {
-            String protocol = req.getProtocol().trim().toUpperCase(Locale.ROOT);
-            if (!Set.of(GatewayConstants.ENGINE_ANYSEARCH, GatewayConstants.ENGINE_DOUBAO,
-                    GatewayConstants.ENGINE_TAVILY).contains(protocol)) {
-                throw new ConfigException("UNSUPPORTED_SEARCH_PROTOCOL", "不支持的搜索协议：" + protocol);
-            }
-            ms.setProtocol(protocol);
-        }
-        if (req.getBaseUrl() != null) ms.setBaseUrl(req.getBaseUrl());
-        if (req.getPriority() != null) ms.setPriority(req.getPriority().trim().toUpperCase(Locale.ROOT));
-        if (req.getWeight() != null) ms.setWeight(req.getWeight());
+        ModelService ms = modelServiceRepo.findById(req.getId())
+                .filter(item -> GatewayConstants.GROUP_SEARCH.equalsIgnoreCase(item.getServiceGroup()))
+                .orElseThrow(() -> new ChannelNotFoundException(req.getId()));
+        SearchProviderCatalog.Definition definition = SearchProviderCatalog.require(ms.getProtocol());
+        // Only operational controls remain editable. Name, protocol and endpoint come from the catalog.
+        ms.setServiceName(definition.displayName());
+        ms.setBaseUrl(definition.baseUrl());
+        ms.setPriority(definition.priority());
+        ms.setWeight(definition.weight());
         if (req.getTimeoutMs() != null) ms.setTimeoutMs(req.getTimeoutMs());
         if (req.getMaxRetries() != null) ms.setMaxRetries(req.getMaxRetries());
         if (req.getKeyStrategy() != null) ms.setKeyStrategy(req.getKeyStrategy().trim().toUpperCase(Locale.ROOT));
         if (req.getAutoBan() != null) ms.setAutoBan(req.getAutoBan());
         if (req.getStatus() != null) ms.setStatus(req.getStatus().trim().toUpperCase(Locale.ROOT));
         if (req.getAffinityTtl() != null) ms.setAffinityTtl(req.getAffinityTtl());
-
-        // AK/SK：只在有提供非空值时覆盖写入 extra_config
-        Map<String, Object> extra = ms.getExtraConfig() != null ? new HashMap<>(ms.getExtraConfig()) : new HashMap<>();
-        if (req.getAk() != null && !req.getAk().isBlank()) {
-            extra.put("ak", cryptoUtil.encrypt(req.getAk()));
-        }
-        if (req.getSk() != null && !req.getSk().isBlank()) {
-            extra.put("sk", cryptoUtil.encrypt(req.getSk()));
-        }
-        if (req.getExtraConfig() != null) {
-            extra.putAll(req.getExtraConfig());
-        }
-        if (!extra.isEmpty()) ms.setExtraConfig(extra);
 
         ModelService saved = modelServiceRepo.save(ms);
         keySelector.resetCursor(saved.getId());
@@ -182,8 +158,7 @@ public class DbSearchConfigServiceImpl implements SearchConfigService {
     @Override
     @Transactional
     public void toggleEngine(Long id, boolean enabled) {
-        ModelService ms = modelServiceRepo.findById(id)
-                .orElseThrow(() -> new ChannelNotFoundException(id));
+        ModelService ms = requireManagedProvider(id);
         String old = ms.getStatus();
         String target = enabled ? ServiceStatusEnum.ENABLED.getCode() : ServiceStatusEnum.DISABLED_MANUAL.getCode();
         if (!Objects.equals(old, target)) {
@@ -196,14 +171,8 @@ public class DbSearchConfigServiceImpl implements SearchConfigService {
     @Override
     @Transactional
     public String deleteEngine(Long id) {
-        ModelService ms = modelServiceRepo.findById(id)
-                .orElseThrow(() -> new ChannelNotFoundException(id));
-        String code = ms.getServiceCode();
-        modelKeyRepo.deleteAllByServiceId(id);
-        modelServiceRepo.delete(ms);
-        keySelector.resetCursor(id);
-        log.info("[SearchConfig] 删除搜索引擎渠道 id={}, code={}", id, code);
-        return code;
+        requireManagedProvider(id);
+        throw new ConfigException("FIXED_PROVIDER_CATALOG", "固定搜索供应商不可删除，请停用该供应商或删除其 API Key");
     }
 
     // ============================================================
@@ -212,6 +181,7 @@ public class DbSearchConfigServiceImpl implements SearchConfigService {
 
     @Override
     public List<ModelKeyDetailVO> listKeys(Long serviceId) {
+        requireManagedProvider(serviceId);
         List<ModelKey> keys = modelKeyRepo.findByServiceId(serviceId);
         return keys.stream().map(this::toKeyDetailVO).toList();
     }
@@ -219,13 +189,17 @@ public class DbSearchConfigServiceImpl implements SearchConfigService {
     @Override
     @Transactional
     public ModelKeyDetailVO saveKey(ModelKeySaveRequest req) {
-        if (!modelServiceRepo.existsById(req.getServiceId())) {
-            throw new ChannelNotFoundException(req.getServiceId());
+        ModelService service = requireManagedProvider(req.getServiceId());
+        if (GatewayConstants.ENGINE_SEARXNG.equalsIgnoreCase(service.getProtocol())) {
+            throw new ConfigException("KEYLESS_PROVIDER", "本地 SearXNG 无需配置 API Key");
         }
         ModelKey mk;
         if (req.getId() != null) {
             mk = modelKeyRepo.findById(req.getId())
                     .orElseThrow(() -> new ConfigException("KEY_NOT_FOUND", "API Key 不存在，ID=" + req.getId()));
+            if (!Objects.equals(mk.getServiceId(), req.getServiceId())) {
+                throw new ConfigException("KEY_SERVICE_MISMATCH", "API Key 不属于指定供应商");
+            }
             // 更新：apiKeyPlain 有值则重新加密；空值表示不修改
             if (req.getApiKeyPlain() != null && !req.getApiKeyPlain().isBlank()) {
                 mk.setApiKeyCipher(cryptoUtil.encrypt(req.getApiKeyPlain()));
@@ -254,6 +228,7 @@ public class DbSearchConfigServiceImpl implements SearchConfigService {
     public void toggleKey(Long keyId, boolean enabled) {
         ModelKey mk = modelKeyRepo.findById(keyId)
                 .orElseThrow(() -> new ConfigException("KEY_NOT_FOUND", "API Key 不存在，ID=" + keyId));
+        requireManagedProvider(mk.getServiceId());
         String old = mk.getKeyStatus();
         String target = enabled ? ServiceStatusEnum.ENABLED.getCode() : ServiceStatusEnum.DISABLED_MANUAL.getCode();
         if (!Objects.equals(old, target)) {
@@ -269,6 +244,7 @@ public class DbSearchConfigServiceImpl implements SearchConfigService {
     public void deleteKey(Long keyId) {
         ModelKey mk = modelKeyRepo.findById(keyId)
                 .orElseThrow(() -> new ConfigException("KEY_NOT_FOUND", "API Key 不存在，ID=" + keyId));
+        requireManagedProvider(mk.getServiceId());
         Long sid = mk.getServiceId();
         modelKeyRepo.delete(mk);
         keySelector.resetCursor(sid);
@@ -353,13 +329,9 @@ public class DbSearchConfigServiceImpl implements SearchConfigService {
             }
         }
 
-        // 扩展配置：Doubao 取 ak/sk（密文解密后赋值到 ak/sk 明文字段）
+        // Provider-owned options are retained for runtime defaults only.
         Map<String, Object> extra = ms.getExtraConfig() != null
                 ? new HashMap<>(ms.getExtraConfig()) : new HashMap<>();
-        Object akEnc = extra.get("ak");
-        Object skEnc = extra.get("sk");
-        if (akEnc != null) cfg.setAk(decryptKey(String.valueOf(akEnc)));
-        if (skEnc != null) cfg.setSk(decryptKey(String.valueOf(skEnc)));
         cfg.setExtra(extra);
 
         return cfg;
@@ -371,7 +343,6 @@ public class DbSearchConfigServiceImpl implements SearchConfigService {
         vo.setServiceCode(ms.getServiceCode());
         vo.setServiceName(ms.getServiceName());
         vo.setProtocol(ms.getProtocol());
-        vo.setBaseUrl(ms.getBaseUrl());
         vo.setServiceGroup(ms.getServiceGroup());
         vo.setPriority(ms.getPriority());
         vo.setWeight(ms.getWeight());
@@ -397,13 +368,6 @@ public class DbSearchConfigServiceImpl implements SearchConfigService {
         int max = keys.stream().mapToInt(k -> k.getFailCount() == null ? 0 : k.getFailCount()).max().orElse(0);
         vo.setFailCount(max);
 
-        // AK/SK 脱敏（不解密，直接对密文 mask）
-        Map<String, Object> extra = ms.getExtraConfig();
-        vo.setExtraConfig(extra);
-        if (extra != null) {
-            if (extra.get("ak") != null) vo.setAkRaw(String.valueOf(extra.get("ak")));
-            if (extra.get("sk") != null) vo.setSkRaw(String.valueOf(extra.get("sk")));
-        }
         return vo;
     }
 
@@ -425,7 +389,7 @@ public class DbSearchConfigServiceImpl implements SearchConfigService {
     }
 
     /**
-     * 将 DB 中 primary_engine 值归一为标准引擎编码 ANYSEARCH / DOUBAO / TAVILY
+     * 将 DB 中 primary_engine 值归一为固定目录编码。
      */
     private String normalizePrimaryEngine(String raw) {
         if (raw == null) return GatewayConstants.ENGINE_ANYSEARCH;
@@ -433,7 +397,11 @@ public class DbSearchConfigServiceImpl implements SearchConfigService {
         if (up.contains("ANY")) return GatewayConstants.ENGINE_ANYSEARCH;
         if (up.contains("DOUBAO") || up.contains("VOLC") || up.contains("AQUA")) return GatewayConstants.ENGINE_DOUBAO;
         if (up.contains("TAVILY")) return GatewayConstants.ENGINE_TAVILY;
-        return raw;
+        if (up.contains("EXA")) return GatewayConstants.ENGINE_EXA;
+        if (up.contains("QUERIT")) return GatewayConstants.ENGINE_QUERIT;
+        if (up.contains("FIRECRAWL")) return GatewayConstants.ENGINE_FIRECRAWL;
+        if (up.contains("SEARXNG") || up.contains("SEARX")) return GatewayConstants.ENGINE_SEARXNG;
+        return GatewayConstants.ENGINE_ANYSEARCH;
     }
 
     /**
@@ -441,5 +409,17 @@ public class DbSearchConfigServiceImpl implements SearchConfigService {
      */
     private String decryptKey(String cipher) {
         return cryptoUtil.decrypt(cipher);
+    }
+
+    private ModelService requireManagedProvider(Long id) {
+        return modelServiceRepo.findById(id)
+                .filter(this::isManagedProvider)
+                .orElseThrow(() -> new ChannelNotFoundException(id));
+    }
+
+    private boolean isManagedProvider(ModelService service) {
+        return service != null
+                && GatewayConstants.GROUP_SEARCH.equalsIgnoreCase(service.getServiceGroup())
+                && SearchProviderCatalog.supports(service.getProtocol());
     }
 }

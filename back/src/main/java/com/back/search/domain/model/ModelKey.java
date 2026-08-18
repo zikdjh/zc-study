@@ -8,7 +8,7 @@ import java.time.OffsetDateTime;
 /**
  * 多 Key 明细表（T-11）
  * API Key 统一走本表，AES-256-GCM 加密，密文带 ENC: 前缀
- * 搜索引擎 api_key 存本表；Doubao 的 ak/sk 放 ModelService.extraConfig
+ * 所有固定搜索供应商（包括豆包）只使用 API Key，且可有多条 Key。
  */
 @Data
 @Entity

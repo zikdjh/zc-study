@@ -356,7 +356,7 @@ CREATE INDEX idx_profile_version ON t_student_profile(profile_version);
       │
       ▼
 ┌──────────────┐     ┌──────────────────┐
-│ 大纲生成     │────▶│ 搜索交叉验证      │  AnySearch + Bocha 双引擎
+│ 大纲生成     │────▶│ 搜索交叉验证      │  固定供应商池（至少 2 个启用源）
 │ (LLM 规划)   │     │ (防幻觉第一关)    │  结果 ≥2 引擎一致才采信
 └──────┬───────┘     └────────┬─────────┘
        │  大纲 + 参考资料     │ 交叉验证通过的素材
@@ -808,7 +808,7 @@ CREATE INDEX idx_resource_topic ON t_resource(topic_tag);
 | **①路由层** | ✅ 刚需 | 前端/智能体只认一个 base_url |
 | **②分发层** | ✅ 刚需 | 多渠道选择 + 负载均衡 + 故障转移（Web 版多用户场景） |
 | **③控制层** | ✅ 刚需 | 三级重试循环 + 亲和性缓存 + 交叉验证 |
-| **④适配器层** | ⚠️ 半刚需（精简） | 80% 渠道默认直传，20% 微调 SSE/错误码/模型名；4 搜索引擎独立适配 |
+| **④适配器层** | ⚠️ 半刚需（精简） | 80% 渠道默认直传，20% 微调 SSE/错误码/模型名；固定搜索供应商各自实现 Provider |
 | **⑤配置层** | ✅ 刚需 | 管理端 CRUD + 多 Key 策略 + 健康检测（Web 版专属 t_model_service 表） |
 
 #### 5.0.3 "基本兼容"不等于"完全无需适配"（4 个实际坑）
@@ -926,7 +926,7 @@ public interface LlmAdaptor {
 ┌───────────────────────────────────────────────────────────────────┐
 │  第一关：搜索交叉验证（素材采信关）                                │
 │  ┌─────────────────────────────────────────────────────────┐     │
-│  │  学生需求 → AnySearch 检索 → Bocha 检索                  │     │
+│  │  学生需求 → 固定搜索供应商池检索（云服务 + 本地 SearXNG） │     │
 │  │         ↘                                           ↙   │     │
 │  │            语义相似度比对（余弦相似度 ≥ 0.92）           │     │
 │  │                    ↓ 不一致则追加 Doubao 第三引擎        │     │
@@ -1032,7 +1032,7 @@ CREATE TABLE t_model_service (
     priority        VARCHAR(4) NOT NULL DEFAULT 'P1',     -- P0(主力)/P1(备用)/P2(兜底)
     weight          INTEGER NOT NULL DEFAULT 50,    -- 同层权重（+10 基础避免 0）
     model_mapping   JSONB,                          -- {"gpt-4o-mini":"deepseek-chat", ...}
-    extra_config    JSONB,                          -- 搜索引擎 AK/SK、端点等扩展配置
+    extra_config    JSONB,                          -- Provider 内部扩展配置；端点由固定目录管理
     timeout_ms      INTEGER NOT NULL DEFAULT 30000,
     max_retries     INTEGER NOT NULL DEFAULT 2,
     key_strategy    VARCHAR(16) NOT NULL DEFAULT 'POLLING',  -- RANDOM/POLLING
@@ -1223,7 +1223,7 @@ COMMENT ON TABLE t_audit_log IS '管理端操作审计日志（敏感操作强�
 | **⑥系统管理** | 用户管理 | `/admin/system/users` | 表格：姓名/邮箱/角色(STUDENT/ADMIN)/创建时间/状态；角色切换（二次确认降级ADMIN） | GET users，PUT users/:id/role |
 | | 角色权限页 | `/admin/system/roles` | 角色列表（SUPER_ADMIN/ADMIN/STUDENT）；14 权限码矩阵复选框 | (预留接口) |
 | | 审计日志页 | `/admin/system/audit` | 筛选：操作人/目标类型/操作类型/时间范围；详情抽屉：before/after JSON 差异高亮；导出 | GET audit-logs |
-| **⑦搜索网关** | 搜索引擎配置 | `/admin/search` | 4引擎卡片：AnySearch(主)/Bocha/Doubao/Tavily；启用开关；AK/SK加密；AGENT_DIRECTED说明；测试按钮 | (SearchAdaptor 配置) |
+| **⑦搜索网关** | 搜索引擎配置 | `/admin/search` | 7 供应商卡片：AnySearch/Tavily/Exa/Querit/Firecrawl/Doubao/SearXNG；云供应商多 Key 加密；SearXNG 免 Key；测试按钮 | (`SearchProvider` 配置) |
 | | 交叉验证设置 | `/admin/search/settings` | 引擎数量阈值(≥2)；余弦相似度阈值(0.92)；不一致时追加引擎；权重投票；Tag 路由偏好 | |
 
 #### 8.4.3 前端 27 组件（4 布局 + 8 通用 + 15 专用）
@@ -1404,14 +1404,14 @@ COMMENT ON TABLE t_audit_log IS '管理端操作审计日志（敏感操作强�
 
 | 服务 | 用途 | 接入方式 | 备注 |
 |-----|-----|---------|-----|
-| **AnySearch** | 主搜索（学术/通用） | API Key 注入环境变量 | AGENT_DIRECTED 策略优先引擎 |
-| **Bocha** | 辅搜索（题库验证） | API Key（环境变量） | 交叉验证第二引擎 |
-| **豆包（Doubao）** | 辅搜索 + 兜底 | AK/SK V4 签名（环境变量） | 第三引擎交叉验证 |
+| **AnySearch** | 主搜索（学术/通用） | 管理端写入 `t_model_key`，AES-256-GCM 加密 | 固定目录供应商，可配置多 Key |
+| **Tavily / Exa / Querit / Firecrawl** | 备用搜索 | 管理端写入 `t_model_key`，AES-256-GCM 加密 | 固定端点，可配置多 Key |
+| **豆包（Doubao）** | 辅搜索 + 兜底 | 管理端写入 `t_model_key`，AES-256-GCM 加密 | 单 API Key 契约 |
+| **本地 SearXNG** | 本地搜索与开发联调 | 固定 `http://localhost:8180`，无需 Key | JSON `/search` 接口 |
 | 通义千问/智谱/DeepSeek | LLM 推理 | 统一 API 网关多渠道（t_model_service） | 多渠道故障转移 + 负载均衡 |
 | Bge-M3 / 通义 Embedding | 向量生成 | 统一网关 | 1024 维统一，写入 Milvus |
 
-> **硬约束**：所有 API Key 必须注入环境变量，**严禁硬编码**到代码或 yaml 文件。
-> 生产环境使用国内搜索引擎（Bocha/AnySearch/Doubao），避免数据合规风险。
+> **硬约束**：云搜索 API Key 只能通过管理端写入数据库并以 AES-256-GCM 加密保存，**严禁硬编码**到代码、迁移脚本或 YAML；SearXNG 仅保存固定本地端点，不需要 Key。
 
 ---
 
@@ -1469,7 +1469,7 @@ M4（Gate Web-Done，~2周）:
 | ③多 Key 管理 | **A2** | Key 列表/追加/删除/启停；策略 RANDOM/POLLING；单 Key 禁用不影响渠道；Key 分发接入 ChannelSelector + KeyManagerModal/KeyListCard | 3 PD | A1 后半并行 | ModelKeyService；Key 分发单元测试（3 Key × 100 请求分布） |
 | ④测试工作台 | **A3** | T1~T5 5 类测试后端 8 接口（配额保护原则）+ TestWorkbench/BatchTestPanel/LogViewer + 异步任务 + 进度轮询 + 测试历史 | 5 PD | A2 完成后启动 | TestController；T3 抓包验证 max_tokens=1；批量测试并发度=5 |
 | ⑤健康监控 | **A4** | ChannelHealthScheduler（10min/次，并发度=5）+ 自动禁用 ChannelBanService + 健康看板 + 详情页 + 手动恢复 | 3 PD | A4 与 A3 可并行 | ChannelBanService；自动禁用验证（mock 3 次失败）+ 手动恢复立即 1 次 PASS |
-| ⑥搜索网关配置 | **A5** | 4 引擎配置（AnySearch/Bocha/Doubao/Tavily）+ AGENT_DIRECTED 策略接入 + SearchAdaptor 2 个 + 交叉验证参数页 | 2 PD | A3/A4 后 | SearchEngineCard；CrossValidateSettings；双引擎交叉验证单测 |
+| ⑥搜索网关配置 | **A5** | 7 供应商配置（AnySearch/Tavily/Exa/Querit/Firecrawl/Doubao/SearXNG）+ AGENT_DIRECTED 策略接入 + Provider 工厂 + 交叉验证参数页 | 2 PD | A3/A4 后 | 搜索配置页；Markdown 结果展示；多供应商测试 |
 | ⑦系统管理 | **A6** | 用户管理 + 角色调整（二次确认降级ADMIN）+ 审计日志页 + JsonDiffViewer + PermissionMatrix + ConfirmDialog | 3 PD | A1-A5 并行（独立模块） | UserRoleTable；AuditLogTable；before/after JSON 差异高亮验证 |
 | ⑧权限 + 双版本兼容预留 | **A7** | 14 三段式权限码落地 + `v-perm` 指令 + usePermission；**本地版路由守卫 + 构建剔除预留接口（不实现）** | 2 PD | A6 完成后 | 逐个移除权限码 → 接口返回 403（14 项全测） |
 | ⑨联调 + 文档 | **A8** | 新增→测试→启用→自动禁用→手动恢复 全链路联调 + 管理端用户手册 + 5 类测试用例文档 | 3 PD | 收尾阶段 | 全链路演示视频；测试报告；操作手册 |
@@ -1535,7 +1535,7 @@ M4（Gate Web-Done，~2周）:
 | | 手动恢复 → ENABLED + 立即 1 次检测 | §8.4.2 | 点击恢复 → t_channel_health 立即 1 条 PASS 记录 |
 | **⑥ 系统管理** | 审计日志 before/after JSON 差异高亮 | §8.4.2 | 修改渠道 → 审计抽屉展开 → 差异字段红色高亮 |
 | | 用户角色 STUDENT↔ADMIN 切换，二次确认 | §8.4.2 | 降级 ADMIN → 确认弹窗「将失去管理权限，是否继续？」 |
-| **⑦ 搜索网关** | 交叉验证 ≥2 引擎一致才采信 | §8.4.2 + §6.1 | mock AnySearch=A, Bocha=B (余弦<0.92) → 追加 Doubao 第三引擎 |
+| **⑦ 搜索网关** | 交叉验证 ≥2 个启用供应商一致才采信 | §8.4.2 + §6.1 | mock 任意两个供应商结果不一致 → 按配置追加供应商并执行多数校验 |
 
 ---
 

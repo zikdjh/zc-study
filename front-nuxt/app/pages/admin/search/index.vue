@@ -1,283 +1,116 @@
 <template>
   <AdminLayout>
     <div class="search-admin-page">
-      <t-card :bordered="false" :shadow="false" class="filter-card">
-        <t-space :size="16" align="center" wrap>
-          <t-input
-            v-model="filters.keyword"
-            placeholder="搜索渠道编码/名称/BaseURL"
-            :style="{ width: '280px' }"
-            clearable
-            @enter="reload(1)"
-          />
-          <t-select
-            v-model="filters.status"
-            placeholder="状态筛选"
-            :style="{ width: '160px' }"
-            clearable
-          >
-            <t-option v-for="s in statusOptions" :key="s.value" :value="s.value" :label="s.label" />
-          </t-select>
-          <t-button theme="primary" variant="outline" @click="reload(1)">
-            <template #icon><icon-search /></template>
-            查询
-          </t-button>
-          <t-button theme="default" variant="text" @click="resetFilters">
-            <template #icon><icon-refresh /></template>
-            重置
-          </t-button>
-          <t-space-item style="flex:1" />
-          <t-button theme="primary" @click="openCreate">
-            <template #icon><icon-add /></template>
-            新增搜索引擎
-          </t-button>
-          <t-input
-            v-model="testKeyword"
-            placeholder="输入测试关键词"
-            clearable
-            :style="{ width: '220px' }"
-            @enter="batchTest"
-          />
-          <t-button theme="warning" variant="outline" :disabled="!selectedIds.length" @click="batchTest">
+      <header class="page-header">
+        <div>
+          <h1>网络搜索配置</h1>
+          <p>固定供应商目录 · API Key 可按供应商配置多条并独立启停</p>
+        </div>
+        <div class="test-toolbar">
+          <t-input v-model="testKeyword" placeholder="输入关键词测试真实搜索结果" clearable @enter="testAllEnabled" />
+          <t-button theme="primary" :loading="testingAll" :disabled="!testKeyword.trim()" @click="testAllEnabled">
             <template #icon><icon-play-circle-stroke /></template>
-            批量测试（{{ selectedIds.length }}）
+            测试已启用供应商
           </t-button>
-          <t-button theme="default" variant="outline" @click="reload(currentPage)">
-            <template #icon><icon-reload /></template>
+          <t-button variant="outline" :loading="loading" @click="loadProviders">
+            <template #icon><icon-refresh /></template>
+            刷新
           </t-button>
-        </t-space>
-      </t-card>
+        </div>
+      </header>
 
-      <t-card :bordered="false" :shadow="false" style="margin-top: 16px;">
-        <t-alert
-          theme="info"
-          message="交叉验证说明：建议至少启用 ≥2 个搜索引擎，主引擎 + 至少 1 个辅助引擎（AnySearch 主 + Doubao 备 + Tavily 备）。"
-          style="margin-bottom: 16px;"
-        />
-        <t-table
-          :data="list"
-          :loading="loading"
-          :columns="columns"
-          :row-key="row => row.id ?? ''"
-          :select-on-row-click="false"
-          @select-change="onSelect"
-          :pagination="{
-            current: currentPage,
-            pageSize: pageSize,
-            total: total,
-            showJumper: true,
-            showPageSize: true,
-            pageSizeOptions: [10, 20, 50, 100],
-            onChange: onPageChange,
-          }"
-          stripe
-          size="medium"
-          bordered
-        >
-          <template #col-status="{ row }">
-            <t-tag v-if="row.status === 'ENABLED'" theme="success" variant="light-outline">已启用</t-tag>
-            <t-tag v-else-if="row.status === 'DISABLED_MANUAL'" theme="warning" variant="light-outline">手动停用</t-tag>
-            <t-tag v-else theme="danger" variant="light-outline">{{ row.status }}</t-tag>
-          </template>
-          <template #col-lastHealth="{ row }">
-            <template v-if="!row.lastHealthResult">-</template>
-            <t-tag
-              :theme="healthTheme(row.lastHealthResult)"
-              variant="light-outline"
-            >
-              {{ row.lastHealthResult }}
-            </t-tag>
-            <div v-if="row.lastHealthAt" class="subtle">{{ formatTime(row.lastHealthAt) }}</div>
-          </template>
-          <template #col-keys="{ row }">
-            <t-tag theme="primary" variant="light-outline">启用 {{ row.enabledKeyCount }}</t-tag>
-            <span class="subtle" style="margin-left: 6px;">总 {{ row.keyCount }}</span>
-          </template>
-          <template #col-operation="{ row }">
-            <t-space :size="8">
-              <t-link theme="primary" size="small" @click.stop="openEdit(row)">编辑</t-link>
-              <t-link
-                :theme="row.status === 'ENABLED' ? 'warning' : 'success'"
-                size="small"
-                @click.stop="toggleEngine(row, row.status !== 'ENABLED')"
-              >
-                {{ row.status === 'ENABLED' ? '停用' : '启用' }}
-              </t-link>
-              <t-link theme="primary" size="small" @click.stop="testEngine(row)">
-                <template #prefix-icon><icon-play-circle-stroke /></template>
-                单测
-              </t-link>
-              <t-link theme="danger" size="small" @click.stop="deleteEngine(row)">删除</t-link>
-            </t-space>
-          </template>
-        </t-table>
-      </t-card>
+      <t-alert theme="info" class="catalog-note">
+        供应商端点和协议由系统固定管理。API Key 只在提交时发送，后端加密保存；页面只显示脱敏值。
+      </t-alert>
 
-      <!-- 新增/编辑弹窗 -->
-      <t-dialog
-        v-model:visible="editVisible"
-        :header="editForm.id ? '编辑搜索引擎' : '新增搜索引擎'"
-        width="820px"
-        :confirm-on-enter="false"
-        :on-confirm="onSubmitEngine"
-        :confirm-btn="{ loading: saving }"
-      >
-        <t-form
-          ref="editFormRef"
-          :data="editForm"
-          :rules="engineRules"
-          label-align="right"
-          label-width="120px"
-        >
-          <t-form-item label="渠道编码" name="serviceCode">
-            <t-input v-model="editForm.serviceCode" placeholder="如 ANYSEARCH / DOUBAO / TAVILY" :disabled="!!editForm.id" />
+      <section class="provider-grid">
+        <article v-for="provider in providers" :key="provider.id" class="provider-card">
+          <div class="provider-card__header">
+            <div>
+              <h2>{{ provider.serviceName }}</h2>
+              <span class="provider-code">{{ provider.protocol }}</span>
+            </div>
+            <t-switch :value="provider.status === 'ENABLED'" :loading="provider.busy" @change="toggleProvider(provider, $event)" />
+          </div>
+          <div class="provider-meta">
+            <span>优先级 {{ provider.priority }}</span>
+            <span>权重 {{ provider.weight }}</span>
+            <t-tag :theme="healthTheme(provider.lastHealthResult)" variant="light-outline">{{ provider.lastHealthResult || '未测试' }}</t-tag>
+          </div>
+
+          <div class="key-section">
+            <div v-if="provider.protocol !== 'SEARXNG'" class="section-title">
+              <strong>API Key</strong>
+              <span class="subtle">{{ provider.keys.length }} 条 · {{ enabledKeyCount(provider) }} 条启用</span>
+              <t-button size="small" variant="outline" @click="openAddKey(provider)">
+                <template #icon><icon-add /></template>
+                添加 Key
+              </t-button>
+            </div>
+            <div v-if="provider.protocol === 'SEARXNG'" class="keyless-note">本地服务，无需 API Key</div>
+            <div v-else-if="provider.keys.length" class="key-list">
+              <div v-for="key in provider.keys" :key="key.id" class="key-row">
+                <div class="key-info">
+                  <span class="key-label">{{ key.keyLabel || '未命名 Key' }}</span>
+                  <code>{{ key.apiKeyMasked || '••••••••' }}</code>
+                  <span v-if="key.failCount" class="subtle">失败 {{ key.failCount }} 次</span>
+                </div>
+                <div class="key-actions">
+                  <t-switch size="small" :value="key.keyStatus === 'ENABLED'" :loading="key.busy" @change="toggleKey(provider, key, $event)" />
+                  <t-button size="small" variant="text" theme="danger" :disabled="key.busy" @click="removeKey(provider, key)">
+                    <template #icon><icon-delete /></template>
+                  </t-button>
+                </div>
+              </div>
+            </div>
+            <div v-else class="empty-keys">尚未配置 API Key</div>
+          </div>
+
+          <div class="provider-actions">
+            <t-button variant="outline" size="small" :loading="provider.testing" :disabled="!testKeyword.trim()" @click="testProvider(provider)">
+              <template #icon><icon-play-circle-stroke /></template>
+              测试此供应商
+            </t-button>
+            <span v-if="provider.lastHealthAt" class="subtle">{{ formatTime(provider.lastHealthAt) }}</span>
+          </div>
+        </article>
+      </section>
+
+      <t-dialog v-model:visible="addKeyVisible" header="添加 API Key" width="460px" :confirm-btn="{ loading: savingKey }" :on-confirm="saveKey">
+        <t-form :data="keyForm" :rules="keyRules" ref="keyFormRef" label-align="top">
+          <t-form-item label="供应商">
+            <t-input :value="activeProvider?.serviceName || ''" disabled />
           </t-form-item>
-          <t-form-item label="渠道名称" name="serviceName">
-            <t-input v-model="editForm.serviceName" placeholder="如 AnySearch 搜索" />
+          <t-form-item label="Key 名称" name="keyLabel">
+            <t-input v-model="keyForm.keyLabel" placeholder="例如：生产主 Key" maxlength="64" />
           </t-form-item>
-          <t-form-item label="协议" name="protocol">
-            <t-select v-model="editForm.protocol" placeholder="选一个适配协议">
-              <t-option v-for="p in protocolOptions" :key="p.value" :value="p.value" :label="`${p.value} — ${p.label}`" />
-            </t-select>
-          </t-form-item>
-          <t-form-item label="API Key">
-            <t-input
-              v-model="editForm.apiKeyPlain"
-              type="password"
-              placeholder="AnySearch / Tavily / 豆包 API_KEY；留空不覆盖"
-              show-visible
-            />
-            <div class="subtle key-hint">保存后由后端加密写入 t_model_key，页面不会回显明文。</div>
-          </t-form-item>
-          <t-row :gutter="16">
-            <t-col :span="14">
-              <t-form-item label="BaseURL" name="baseUrl">
-                <t-input v-model="editForm.baseUrl" placeholder="https://api.anysearch.com/v1" />
-              </t-form-item>
-            </t-col>
-            <t-col :span="10">
-              <t-form-item label="状态" name="status">
-                <t-radio-group v-model="editForm.status">
-                  <t-radio value="ENABLED">启用</t-radio>
-                  <t-radio value="DISABLED_MANUAL">停用</t-radio>
-                </t-radio-group>
-              </t-form-item>
-            </t-col>
-          </t-row>
-          <t-row :gutter="16">
-            <t-col :span="8">
-              <t-form-item label="优先级" name="priority">
-                <t-select v-model="editForm.priority">
-                  <t-option value="P0" label="P0（主）" />
-                  <t-option value="P1" label="P1（备）" />
-                  <t-option value="P2" label="P2（补充）" />
-                </t-select>
-              </t-form-item>
-            </t-col>
-            <t-col :span="8">
-              <t-form-item label="权重" name="weight">
-                <t-input-number v-model="editForm.weight" :min="1" :max="10000" />
-              </t-form-item>
-            </t-col>
-            <t-col :span="8">
-              <t-form-item label="Key 策略" name="keyStrategy">
-                <t-select v-model="editForm.keyStrategy">
-                  <t-option value="POLLING" label="POLLING（轮询）" />
-                  <t-option value="RANDOM" label="RANDOM（随机）" />
-                </t-select>
-              </t-form-item>
-            </t-col>
-          </t-row>
-          <t-row :gutter="16">
-            <t-col :span="8">
-              <t-form-item label="超时(ms)" name="timeoutMs">
-                <t-input-number v-model="editForm.timeoutMs" :min="1000" :max="600000" :step="1000" />
-              </t-form-item>
-            </t-col>
-            <t-col :span="8">
-              <t-form-item label="最大重试" name="maxRetries">
-                <t-input-number v-model="editForm.maxRetries" :min="0" :max="10" />
-              </t-form-item>
-            </t-col>
-            <t-col :span="8">
-              <t-form-item label="自动禁用">
-                <t-switch v-model="editForm.autoBan" size="large" />
-                <span class="subtle" style="margin-left: 8px;">连续失败≥3自动禁用</span>
-              </t-form-item>
-            </t-col>
-          </t-row>
-          <t-row :gutter="16">
-            <t-col :span="12">
-              <t-form-item label="AccessKey">
-                <t-input
-                  v-model="editForm.ak"
-                  type="password"
-                  placeholder="留空=不覆盖当前值；Tavily 不需要可置空"
-                  show-visible
-                />
-              </t-form-item>
-            </t-col>
-            <t-col :span="12">
-              <t-form-item label="SecretKey">
-                <t-input
-                  v-model="editForm.sk"
-                  type="password"
-                  placeholder="留空=不覆盖当前值；Doubao V4 签名需填写"
-                  show-visible
-                />
-              </t-form-item>
-            </t-col>
-          </t-row>
-          <t-form-item label="备注">
-            <t-textarea v-model="editForm._note" :maxlength="200" :autosize="{ minRows: 2, maxRows: 4 }" />
+          <t-form-item label="API Key" name="apiKeyPlain">
+            <t-input v-model="keyForm.apiKeyPlain" type="password" show-visible placeholder="粘贴 API Key" />
           </t-form-item>
         </t-form>
       </t-dialog>
 
-      <!-- 单测结果弹窗 -->
-      <t-dialog
-        v-model:visible="testResultVisible"
-        header="引擎测试结果"
-        width="640px"
-        :footer="false"
-      >
+      <t-dialog v-model:visible="testResultVisible" header="搜索测试结果" width="min(900px, 94vw)" :footer="false">
         <template v-if="testResult">
-          <t-descriptions :column="2" layout="horizontal" bordered size="medium" style="margin-top: 4px;">
-            <t-descriptions-item label="引擎编码">{{ testResult.serviceCode || '-' }}</t-descriptions-item>
-            <t-descriptions-item label="引擎名称">{{ testResult.serviceName || '-' }}</t-descriptions-item>
-            <t-descriptions-item label="检测结果">
-              <t-tag :theme="healthTheme(testResult.result)" variant="light-outline">{{ testResult.result || '-' }}</t-tag>
-            </t-descriptions-item>
-            <t-descriptions-item label="延迟(ms)">{{ testResult.latencyMs ?? '-' }}</t-descriptions-item>
-            <t-descriptions-item label="测试关键词">{{ testResult.query || '-' }}</t-descriptions-item>
-            <t-descriptions-item label="命中结果数">{{ testResult.resultCount ?? '-' }}</t-descriptions-item>
-            <t-descriptions-item label="检测时间" :span="2">{{ formatTime(testResult.testedAt) }}</t-descriptions-item>
-            <t-descriptions-item v-if="testResult.results?.length" label="完整结果" :span="2">
-              <div class="test-results">
-                <article v-for="item in testResult.results" :key="`${item.rank}-${item.url || item.title}`" class="test-result-item">
-                  <div class="test-result-title">
-                    <span class="test-result-rank">{{ item.rank }}.</span>
-                    <a v-if="safeResultUrl(item.url)" :href="safeResultUrl(item.url)" target="_blank" rel="noopener noreferrer">{{ item.title || item.url }}</a>
-                    <span v-else>{{ item.title || '无标题结果' }}</span>
-                  </div>
-                  <div class="test-result-meta">
-                    {{ item.source || '未知来源' }}<span v-if="item.publishedAt"> · {{ item.publishedAt }}</span><span v-if="item.author"> · {{ item.author }}</span>
-                  </div>
-                  <div v-if="item.snippet" class="test-result-text">
-                    <span class="test-result-label">摘要</span>
-                    <div class="result-markdown" v-html="renderResultMarkdown(item.snippet)" />
-                  </div>
-                  <div v-if="item.fullContent && item.fullContent !== item.snippet" class="test-result-full">
-                    <span class="test-result-label">正文</span>
-                    <div class="result-markdown" v-html="renderResultMarkdown(item.fullContent)" />
-                  </div>
-                </article>
-              </div>
-            </t-descriptions-item>
-            <t-descriptions-item label="提示信息" :span="2">
-              <div style="white-space: pre-wrap; word-break: break-all;">{{ testResult.message || '-' }}</div>
-            </t-descriptions-item>
+          <t-descriptions :column="2" bordered>
+            <t-descriptions-item label="供应商">{{ testResult.serviceName || testResult.serviceCode }}</t-descriptions-item>
+            <t-descriptions-item label="状态"><t-tag :theme="healthTheme(testResult.result)">{{ testResult.result }}</t-tag></t-descriptions-item>
+            <t-descriptions-item label="关键词">{{ testResult.query }}</t-descriptions-item>
+            <t-descriptions-item label="结果数 / 延迟">{{ testResult.resultCount ?? 0 }} / {{ testResult.latencyMs ?? '-' }} ms</t-descriptions-item>
           </t-descriptions>
+          <div v-if="testResult.results?.length" class="test-results">
+            <article v-for="item in testResult.results" :key="`${item.rank}-${item.url || item.title}`" class="result-item">
+              <div class="result-title">
+                <span>{{ item.rank }}.</span>
+                <a v-if="safeResultUrl(item.url)" :href="safeResultUrl(item.url)" target="_blank" rel="noopener noreferrer">{{ item.title || item.url }}</a>
+                <span v-else>{{ item.title || '无标题结果' }}</span>
+              </div>
+              <div class="result-meta">{{ item.source || '未知来源' }}<span v-if="item.publishedAt"> · {{ item.publishedAt }}</span></div>
+              <div v-if="item.snippet" class="result-markdown" v-html="renderMarkdown(item.snippet)" />
+              <details v-if="item.fullContent && item.fullContent !== item.snippet"><summary>展开正文</summary><div class="result-markdown" v-html="renderMarkdown(item.fullContent)" /></details>
+            </article>
+          </div>
+          <t-alert v-else :theme="testResult.result === 'SUCCESS' ? 'success' : 'error'" :message="testResult.message || '没有返回结果'" />
         </template>
       </t-dialog>
     </div>
@@ -285,411 +118,133 @@
 </template>
 
 <script setup lang="ts">
-import type { FormInstanceFunctions } from 'tdesign-vue-next'
-import { MessagePlugin, DialogPlugin } from 'tdesign-vue-next'
 import { marked, Renderer } from 'marked'
+import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next'
+import type { FormInstanceFunctions } from 'tdesign-vue-next'
 import AdminLayout from '~/components/admin/AdminLayout.vue'
 import { useHttp } from '~/composables/useHttp'
 
 definePageMeta({ name: 'admin-search-engines', path: '/admin/search' })
-
 const { adminApi } = useHttp()
 
-// --------- 类型（内联） ---------
-interface EngineRow {
-  id?: number
-  serviceCode?: string
-  serviceName?: string
-  protocol?: string
-  baseUrl?: string
-  serviceGroup?: string
-  priority?: string
-  weight?: number
-  timeoutMs?: number
-  maxRetries?: number
-  keyStrategy?: string
-  autoBan?: boolean
-  status?: string
-  affinityTtl?: number
-  keyCount?: number
-  enabledKeyCount?: number
-  lastHealthResult?: string
-  lastHealthAt?: string
-  failCount?: number
-  createdAt?: string
-  updatedAt?: string
-}
-interface PageResult<T> { list: T[]; total: number; pageNum: number; pageSize: number }
-interface ChannelTestResult {
-  serviceCode?: string; serviceName?: string; result?: string
-  latencyMs?: number; testedAt?: string; message?: string
-  query?: string; resultCount?: number; sampleTitles?: string[]
-  results?: SearchTestResultItem[]
-}
-interface SearchTestResultItem {
-  rank?: number; title?: string; url?: string; source?: string
-  snippet?: string; fullContent?: string; publishedAt?: string
-  author?: string; score?: number
-}
-interface ModelKeySummary {
-  id?: number
-  keyLabel?: string
-  keyStatus?: string
-}
+interface KeyRow { id: number; serviceId: number; keyLabel?: string; apiKeyMasked?: string; keyStatus?: string; failCount?: number; busy?: boolean }
+interface Provider { id: number; serviceName: string; protocol: string; priority?: string; weight?: number; status?: string; lastHealthResult?: string; lastHealthAt?: string; keys: KeyRow[]; busy?: boolean; testing?: boolean }
+interface TestItem { rank?: number; title?: string; url?: string; source?: string; snippet?: string; fullContent?: string; publishedAt?: string }
+interface TestResult { serviceCode?: string; serviceName?: string; result?: string; latencyMs?: number; message?: string; query?: string; resultCount?: number; results?: TestItem[] }
 
-// --------- 数据 ---------
+const providers = ref<Provider[]>([])
 const loading = ref(false)
-const saving = ref(false)
-const filters = reactive<{ keyword: string; status: string | undefined }>({
-  keyword: '',
-  status: undefined,
-})
-const list = ref<EngineRow[]>([])
-const total = ref(0)
-const currentPage = ref(1)
-const pageSize = ref(10)
-const selectedIds = ref<(string | number)[]>([])
+const testingAll = ref(false)
 const testKeyword = ref('')
+const addKeyVisible = ref(false)
+const savingKey = ref(false)
+const activeProvider = ref<Provider | null>(null)
+const keyFormRef = ref<FormInstanceFunctions>()
+const keyForm = reactive({ keyLabel: '', apiKeyPlain: '' })
+const keyRules = { apiKeyPlain: [{ required: true, message: 'API Key 不能为空', trigger: 'blur' }] }
+const testResultVisible = ref(false)
+const testResult = ref<TestResult | null>(null)
 
-const statusOptions = [
-  { value: 'ENABLED', label: '已启用' },
-  { value: 'DISABLED_MANUAL', label: '手动停用' },
-  { value: 'DISABLED_AUTO', label: '自动禁用' },
-]
-const protocolOptions = [
-  { value: 'ANYSEARCH', label: 'AnySearch（通用适配）' },
-  { value: 'DOUBAO', label: 'Doubao（豆包/火山）' },
-  { value: 'TAVILY', label: 'Tavily（通用）' },
-]
-
-// --------- 列 ---------
-import type { PrimaryTableCol } from 'tdesign-vue-next'
-const columns: PrimaryTableCol<EngineRow>[] = [
-  { colKey: 'row-select', type: 'multiple', width: 48 },
-  { colKey: 'id', title: 'ID', width: 64 },
-  { colKey: 'serviceCode', title: '编码', width: 110, ellipsis: true },
-  { colKey: 'serviceName', title: '名称', width: 160, ellipsis: true },
-  { colKey: 'protocol', title: '协议', width: 100 },
-  { colKey: 'priority', title: '优先级', width: 90 },
-  { colKey: 'weight', title: '权重', width: 72 },
-  { colKey: 'keys', title: 'API Key', width: 140, cell: 'col-keys' },
-  { colKey: 'status', title: '状态', width: 110, cell: 'col-status' },
-  { colKey: 'lastHealth', title: '最近健康', width: 150, cell: 'col-lastHealth' },
-  { colKey: 'failCount', title: '连续失败', width: 90 },
-  { colKey: 'operation', title: '操作', width: 260, fixed: 'right', cell: 'col-operation' },
-]
-
-// --------- 列表加载 ---------
-async function reload(page?: number) {
-  if (typeof page === 'number') currentPage.value = page
+async function loadProviders() {
   loading.value = true
   try {
-    const data = await adminApi.get<PageResult<EngineRow>>('/search/engines', {
-      pageNum: currentPage.value,
-      pageSize: pageSize.value,
-      keyword: filters.keyword || undefined,
-      status: filters.status,
-    })
-    list.value = data?.list ?? []
-    total.value = data?.total ?? data?.totalElements ?? data?.list?.length ?? 0
-  } catch (e: unknown) {
-    MessagePlugin.error(`加载失败：${(e as Error).message}`)
-    list.value = []
-    total.value = 0
-  } finally {
-    loading.value = false
-  }
+    const rows = await adminApi.get<any[]>('/search/engines/all')
+    providers.value = await Promise.all((rows || []).map(async (row) => ({
+      ...row, keys: await loadKeys(row.id), busy: false, testing: false,
+    })))
+  } catch (error: unknown) {
+    MessagePlugin.error(`加载供应商失败：${(error as Error).message}`)
+  } finally { loading.value = false }
 }
-function onPageChange(info: { current: number; pageSize: number }) {
-  currentPage.value = info.current
-  pageSize.value = info.pageSize
-  reload()
+async function loadKeys(serviceId: number): Promise<KeyRow[]> {
+  return (await adminApi.get<KeyRow[]>(`/search/engines/${serviceId}/keys`)) || []
 }
-function resetFilters() {
-  filters.keyword = ''
-  filters.status = undefined
-  reload(1)
+function enabledKeyCount(provider: Provider) { return provider.keys.filter(key => key.keyStatus === 'ENABLED').length }
+async function toggleProvider(provider: Provider, enabled: boolean) {
+  provider.busy = true
+  try { await adminApi.post(`/search/engines/${provider.id}/${enabled ? 'enable' : 'disable'}`); provider.status = enabled ? 'ENABLED' : 'DISABLED_MANUAL' }
+  catch (error: unknown) { MessagePlugin.error(`更新供应商状态失败：${(error as Error).message}`) }
+  finally { provider.busy = false }
 }
-function onSelect(rows: EngineRow[]) {
-  selectedIds.value = rows.map(r => r.id!).filter(v => v != null)
-}
-
-// --------- 新增/编辑 ---------
-const editVisible = ref(false)
-const editFormRef = ref<FormInstanceFunctions>()
-type EditableEngine = EngineRow & { apiKeyPlain?: string; ak?: string; sk?: string; _note?: string }
-const defaultEditForm = (): EditableEngine => ({
-  id: undefined,
-  serviceCode: '',
-  serviceName: '',
-  protocol: 'ANYSEARCH',
-  baseUrl: '',
-  priority: 'P1',
-  weight: 100,
-  timeoutMs: 15000,
-  maxRetries: 2,
-  keyStrategy: 'POLLING',
-  autoBan: true,
-  status: 'ENABLED',
-  apiKeyPlain: '',
-  ak: '',
-  sk: '',
-  _note: '',
-})
-const editForm = reactive<EditableEngine>(defaultEditForm())
-
-const engineRules = {
-  serviceCode: [
-    { required: true, message: '渠道编码必填', trigger: 'blur' },
-    { pattern: /^[A-Z0-9_]{2,32}$/, message: '仅支持大写字母/数字/下划线，2-32位', trigger: 'blur' },
-  ],
-  serviceName: [{ required: true, message: '渠道名称必填', trigger: 'blur', max: 64 }],
-  protocol: [{ required: true, message: '请选择协议', trigger: 'change' }],
-  baseUrl: [
-    { required: true, message: 'BaseURL 必填', trigger: 'blur' },
-    { pattern: /^https?:\/\/.+/i, message: '必须以 http(s):// 开头', trigger: 'blur' },
-  ],
-  weight: [{ type: 'number', min: 1, max: 10000, message: '权重 1-10000', trigger: 'blur' }],
-  timeoutMs: [{ type: 'number', min: 1000, message: '超时至少 1000ms', trigger: 'blur' }],
-}
-
-function openCreate() {
-  Object.assign(editForm, defaultEditForm())
-  editVisible.value = true
-}
-function openEdit(row: EngineRow) {
-  Object.assign(editForm, defaultEditForm(), {
-    ...row,
-    apiKeyPlain: '',
-    ak: '', // 密文不清回来，空值表示不覆盖
-    sk: '',
-    _note: '',
-  })
-  editVisible.value = true
-}
-async function onSubmitEngine() {
-  const result = await editFormRef.value?.validate?.()
-  if (result !== true) {
-    MessagePlugin.warning('请先修正表单错误')
-    return
-  }
-  saving.value = true
+function openAddKey(provider: Provider) { activeProvider.value = provider; keyForm.keyLabel = ''; keyForm.apiKeyPlain = ''; addKeyVisible.value = true }
+async function saveKey() {
+  const valid = await keyFormRef.value?.validate?.()
+  if (valid !== true || !activeProvider.value) return
+  savingKey.value = true
   try {
-    const payload = { ...editForm, extraConfig: undefined }
-    if (editForm._note && editForm._note.trim()) {
-      payload.extraConfig = { _note: editForm._note.trim() }
-    }
-    const saved = await adminApi.post<EngineRow>('/search/engines', payload)
-    const serviceId = saved?.id ?? editForm.id
-    if (serviceId && editForm.apiKeyPlain?.trim()) {
-      const keys = await adminApi.get<ModelKeySummary[]>(
-        '/search/engines/' + serviceId + '/keys',
-      )
-      const currentKey = keys?.[0]
-      await adminApi.post('/search/keys', {
-        id: currentKey?.id,
-        serviceId,
-        keyLabel: currentKey?.keyLabel || 'primary',
-        apiKeyPlain: editForm.apiKeyPlain.trim(),
-        keyStatus: currentKey?.keyStatus || 'ENABLED',
-      })
-    }
-    MessagePlugin.success(editForm.id ? '更新成功' : '新增成功')
-    editVisible.value = false
-    reload(currentPage.value)
-  } catch (e: unknown) {
-    MessagePlugin.error(`保存失败：${(e as Error).message}`)
-  } finally {
-    saving.value = false
-  }
+    await adminApi.post('/search/keys', { serviceId: activeProvider.value.id, keyLabel: keyForm.keyLabel.trim() || 'API Key', apiKeyPlain: keyForm.apiKeyPlain.trim(), keyStatus: 'ENABLED' })
+    activeProvider.value.keys = await loadKeys(activeProvider.value.id); addKeyVisible.value = false; MessagePlugin.success('API Key 已添加')
+  } catch (error: unknown) { MessagePlugin.error(`保存 API Key 失败：${(error as Error).message}`) }
+  finally { savingKey.value = false }
 }
-
-// --------- 启用/停用/删除 ---------
-async function toggleEngine(row: EngineRow, enabled: boolean) {
-  try {
-    const op = enabled ? 'enable' : 'disable'
-    await adminApi.post(`/search/engines/${row.id}/${op}`)
-    MessagePlugin.success(enabled ? '已启用' : '已停用')
-    reload(currentPage.value)
-  } catch (e: unknown) {
-    MessagePlugin.error(`切换失败：${(e as Error).message}`)
-  }
+async function toggleKey(provider: Provider, key: KeyRow, enabled: boolean) {
+  key.busy = true
+  try { await adminApi.post(`/search/keys/${key.id}/${enabled ? 'enable' : 'disable'}`); key.keyStatus = enabled ? 'ENABLED' : 'DISABLED_MANUAL' }
+  catch (error: unknown) { MessagePlugin.error(`更新 API Key 失败：${(error as Error).message}`) }
+  finally { key.busy = false }
 }
-async function deleteEngine(row: EngineRow) {
-  const confirmDlg = DialogPlugin.confirm({
-    header: '确认删除',
-    body: `确认删除搜索引擎「${row.serviceCode} / ${row.serviceName}」及其全部 API Key？此操作不可恢复。`,
-    confirmBtn: { theme: 'danger', content: '删除' },
-    cancelBtn: { content: '取消' },
-  })
-  confirmDlg.then(async ({ e }) => {
-    try {
-      await adminApi.delete<string>(`/search/engines/${row.id}`)
-      MessagePlugin.success('已删除')
-      reload(currentPage.value)
-    } catch (err: unknown) {
-      MessagePlugin.error(`删除失败：${(err as Error).message}`)
-    }
-  }).catch(() => {})
+function removeKey(provider: Provider, key: KeyRow) {
+  const dialog = DialogPlugin.confirm({ header: '删除 API Key', body: `确认删除「${key.keyLabel || '未命名 Key'}」？`, confirmBtn: { theme: 'danger', content: '删除' } })
+  dialog.then(async () => { try { await adminApi.delete(`/search/keys/${key.id}`); provider.keys = await loadKeys(provider.id); MessagePlugin.success('API Key 已删除') } catch (error: unknown) { MessagePlugin.error(`删除 API Key 失败：${(error as Error).message}`) } }).catch(() => {})
 }
-
-// --------- 单测 ---------
-const testResultVisible = ref(false)
-const testResult = ref<ChannelTestResult | null>(null)
-async function testEngine(row: EngineRow) {
-  const query = testKeyword.value.trim()
-  if (!query) {
-    MessagePlugin.warning('请输入测试关键词')
-    return
-  }
-  try {
-    MessagePlugin.loading({ content: `正在测试 ${row.serviceCode}...`, duration: 0 })
-    const r = await adminApi.post<ChannelTestResult>(
-      `/search/engines/${row.id}/test?query=${encodeURIComponent(query)}`,
-    )
-    testResult.value = r
-    testResultVisible.value = true
-  } catch (e: unknown) {
-    MessagePlugin.error(`测试失败：${(e as Error).message}`)
-  } finally {
-    MessagePlugin.closeAll()
-    reload(currentPage.value)
-  }
+async function testProvider(provider: Provider) {
+  const query = testKeyword.value.trim(); if (!query) return MessagePlugin.warning('请输入测试关键词')
+  provider.testing = true
+  try { testResult.value = await adminApi.post<TestResult>(`/search/engines/${provider.id}/test?query=${encodeURIComponent(query)}`); testResultVisible.value = true }
+  catch (error: unknown) { MessagePlugin.error(`搜索测试失败：${(error as Error).message}`) }
+  finally { provider.testing = false; await loadProviders() }
 }
-async function batchTest() {
-  if (!selectedIds.value.length) return
-  const query = testKeyword.value.trim()
-  if (!query) {
-    MessagePlugin.warning('请输入测试关键词')
-    return
-  }
-  try {
-    const r = await adminApi.post<{ taskId?: string; totalCount?: number; estimatedSeconds?: number }>(
-      `/search/engines/test/batch?concurrency=${encodeURIComponent(3)}&query=${encodeURIComponent(query)}`,
-      selectedIds.value as number[],
-    )
-    MessagePlugin.success(
-      `批量测试已提交：taskId=${r?.taskId ?? 'unknown'}，共 ${r?.totalCount ?? selectedIds.value.length} 个引擎`
-      + `，预计 ${r?.estimatedSeconds ?? 0}s 后可在「健康看板」查看进度`,
-    )
-  } catch (e: unknown) {
-    MessagePlugin.error(`提交失败：${(e as Error).message}`)
-  }
+async function testAllEnabled() {
+  const enabled = providers.value.filter(provider => provider.status === 'ENABLED'); if (!enabled.length) return MessagePlugin.warning('没有已启用的供应商')
+  testingAll.value = true
+  try { for (const provider of enabled) await testProvider(provider) } finally { testingAll.value = false }
 }
-
-// --------- 辅助 ---------
-function healthTheme(code?: string): 'success' | 'warning' | 'error' | 'default' {
-  if (!code) return 'default'
-  const up = code.toUpperCase()
-  if (up.includes('SUCCESS') || up.includes('OK')) return 'success'
-  if (up.includes('QUOTA') || up.includes('TIMEOUT') || up.includes('BAN')) return 'warning'
-  if (up.includes('FAIL')) return 'error'
-  return 'default'
-}
-function formatTime(raw?: string | number): string {
-  if (!raw) return ''
-  try {
-    const d = new Date(raw)
-    if (Number.isNaN(d.getTime())) return String(raw)
-    const pad = (n: number) => n.toString().padStart(2, '0')
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
-  } catch {
-    return String(raw)
-  }
-}
-function cleanResultText(raw?: string): string {
-  if (!raw) return ''
-  return raw
-    .replace(/\\r\\n/g, '\n')
-    .replace(/\\n/g, '\n')
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|li|h[1-6])>/gi, '\n')
-    .replace(/<[^>]*>/g, '')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-}
-const markdownRenderer = new Renderer()
-markdownRenderer.html = () => ''
-markdownRenderer.image = ({ text }) => escapeHtml(text)
-markdownRenderer.link = function ({ href, title, tokens }) {
-  const label = this.parser.parseInline(tokens)
-  const safeHref = safeResultUrl(href)
-  if (!safeHref) return label
-  const titleAttr = title ? ` title="${escapeHtml(title)}"` : ''
-  return `<a href="${escapeHtml(safeHref)}" target="_blank" rel="noopener noreferrer"${titleAttr}>${label}</a>`
-}
-
-function renderResultMarkdown(raw?: string): string {
-  const source = cleanResultText(raw)
-  if (!source) return ''
-  return marked.parse(source, {
-    renderer: markdownRenderer,
-    gfm: true,
-    breaks: true,
-  }) as string
-}
-
-function safeResultUrl(raw?: string): string | null {
-  if (!raw) return null
-  try {
-    const url = new URL(raw)
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.toString() : null
-  } catch {
-    return null
-  }
-}
-
-function escapeHtml(raw: string): string {
-  return raw.replace(/[&<>"']/g, char => ({
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#39;',
-  })[char] ?? char)
-}
-
-// --------- 初始化 ---------
-onMounted(() => reload(1))
+function healthTheme(code?: string): 'success' | 'warning' | 'error' | 'default' { const value = (code || '').toUpperCase(); if (value.includes('SUCCESS')) return 'success'; if (value.includes('TIMEOUT') || value.includes('QUOTA')) return 'warning'; if (value.includes('FAIL')) return 'error'; return 'default' }
+function formatTime(value?: string) { return value ? new Date(value).toLocaleString() : '' }
+function safeResultUrl(raw?: string) { try { const url = new URL(raw || ''); return ['http:', 'https:'].includes(url.protocol) ? url.toString() : null } catch { return null } }
+const renderer = new Renderer(); renderer.html = () => ''; renderer.image = ({ text }) => escapeHtml(text)
+function renderMarkdown(raw?: string) { return raw ? marked.parse(raw.replace(/<[^>]*>/g, ''), { renderer, gfm: true, breaks: true }) as string : '' }
+function escapeHtml(raw: string) { return raw.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] || char)) }
+onMounted(loadProviders)
 </script>
 
-<style scoped lang="css">
-.search-admin-page .filter-card {
-  padding: 16px 20px;
-}
+<style scoped>
+.search-admin-page { width: 100%; max-width: 1500px; margin: 0 auto; }
+.page-header { display: flex; gap: 20px; align-items: flex-end; justify-content: space-between; margin-bottom: 16px; }
+h1 { margin: 0; font-size: 24px; color: var(--td-text-color-primary); }
+.page-header p { margin: 6px 0 0; color: var(--td-text-color-secondary); font-size: 13px; }
+.test-toolbar { display: flex; gap: 10px; align-items: center; }
+.test-toolbar :deep(.t-input) { width: min(360px, 32vw); }
+.catalog-note { margin-bottom: 16px; }
+.provider-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.provider-card { min-width: 0; padding: 18px; border: 1px solid var(--td-border-level-1-color); border-radius: 8px; background: var(--td-bg-color-container); }
+.provider-card__header, .section-title, .provider-meta, .provider-actions, .key-row { display: flex; align-items: center; }
+.provider-card__header { justify-content: space-between; gap: 12px; }
+.provider-card h2 { margin: 0; font-size: 18px; }
+.provider-code { display: inline-block; margin-top: 4px; color: var(--td-text-color-placeholder); font: 12px var(--td-font-family-mono); }
+.provider-meta { gap: 10px; flex-wrap: wrap; margin: 14px 0; color: var(--td-text-color-secondary); font-size: 12px; }
+.key-section { border-top: 1px solid var(--td-border-level-1-color); padding-top: 14px; }
+.section-title { justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.section-title strong { margin-right: auto; }
+.key-list { display: grid; gap: 8px; }
+.key-row { justify-content: space-between; gap: 10px; padding: 9px 10px; border: 1px solid var(--td-border-level-1-color); border-radius: 4px; }
+.key-info { min-width: 0; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.key-label { font-weight: 600; }
+code { max-width: 150px; overflow: hidden; text-overflow: ellipsis; color: var(--td-text-color-secondary); }
+.key-actions { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; }
+.empty-keys { padding: 18px 0; text-align: center; color: var(--td-text-color-placeholder); font-size: 13px; }
+.keyless-note { padding: 18px 0; color: var(--td-text-color-secondary); font-size: 13px; }
+.provider-actions { justify-content: space-between; margin-top: 16px; }
 .subtle { color: var(--td-text-color-placeholder); font-size: 12px; }
-.key-hint { margin-top: 4px; line-height: 1.5; }
-.test-results {
-  max-height: min(52vh, 520px);
-  overflow-y: auto;
-  padding-right: 8px;
-}
-.test-result-item {
-  padding: 12px 0;
-  border-bottom: 1px solid var(--td-border-level-1-color);
-}
-.test-result-item:first-child { padding-top: 0; }
-.test-result-item:last-child { border-bottom: 0; }
-.test-result-title { display: flex; gap: 6px; align-items: flex-start; font-weight: 600; line-height: 1.5; }
-.test-result-title a { color: var(--td-brand-color); word-break: break-word; }
-.test-result-rank { color: var(--td-text-color-placeholder); flex: 0 0 auto; }
-.test-result-meta { margin-top: 4px; color: var(--td-text-color-placeholder); font-size: 12px; word-break: break-word; }
-.test-result-text, .test-result-full { margin-top: 8px; white-space: pre-wrap; word-break: break-word; line-height: 1.65; }
-.test-result-full { color: var(--td-text-color-secondary); }
-.test-result-label { display: block; margin-bottom: 2px; color: var(--td-text-color-placeholder); font-size: 12px; }
+.test-results { max-height: 62vh; overflow: auto; margin-top: 16px; }
+.result-item { padding: 14px 0; border-bottom: 1px solid var(--td-border-level-1-color); }
+.result-title { display: flex; gap: 8px; font-weight: 600; line-height: 1.5; }
+.result-title a { color: var(--td-brand-color); word-break: break-word; }
+.result-meta { margin: 5px 0 8px; color: var(--td-text-color-placeholder); font-size: 12px; }
+.result-markdown { line-height: 1.65; word-break: break-word; }
 .result-markdown :deep(p) { margin: 0 0 8px; }
-.result-markdown :deep(p:last-child) { margin-bottom: 0; }
-.result-markdown :deep(h1), .result-markdown :deep(h2), .result-markdown :deep(h3) { margin: 10px 0 6px; font-size: 14px; }
-.result-markdown :deep(ul), .result-markdown :deep(ol) { margin: 6px 0; padding-left: 20px; }
-.result-markdown :deep(blockquote) { margin: 8px 0; padding-left: 10px; border-left: 3px solid var(--td-brand-color); color: var(--td-text-color-secondary); }
-.result-markdown :deep(pre) { overflow-x: auto; padding: 8px; background: var(--td-bg-color-secondarycontainer); border-radius: 4px; }
-.result-markdown :deep(code) { font-family: var(--td-font-family-mono); }
-.result-markdown :deep(a) { color: var(--td-brand-color); word-break: break-word; }
+.result-markdown :deep(pre) { overflow: auto; padding: 8px; background: var(--td-bg-color-secondarycontainer); }
+details summary { cursor: pointer; margin: 8px 0; color: var(--td-brand-color); font-size: 12px; }
+@media (max-width: 1100px) { .provider-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .page-header { align-items: stretch; flex-direction: column; } .test-toolbar :deep(.t-input) { width: 100%; } }
+@media (max-width: 680px) { .provider-grid { grid-template-columns: 1fr; } .test-toolbar { flex-wrap: wrap; } .test-toolbar > * { flex: 1 1 100%; } .test-toolbar :deep(.t-input) { width: 100%; } .provider-card { padding: 14px; } }
 </style>

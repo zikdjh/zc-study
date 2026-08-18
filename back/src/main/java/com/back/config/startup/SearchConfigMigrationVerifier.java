@@ -60,13 +60,11 @@ public class SearchConfigMigrationVerifier {
             List<SearchEngineConfig> engines = searchConfigService.getEnabledEngines();
             sb.append(String.format("  [引擎] 已启用渠道数: %d%n", engines.size()));
             for (SearchEngineConfig e : engines) {
-                sb.append(String.format("    - %-12s | %-3s | w=%3d | %s | key=%s | ak=%s%n",
+                sb.append(String.format("    - %-12s | %-3s | w=%3d | %s | key=configured%n",
                         e.getEngineCode(),
                         e.getPriority(),
                         e.getWeight() == null ? 0 : e.getWeight(),
-                        maskUrl(e.getBaseUrl()),
-                        maskKey(e.getApiKey()),
-                        e.getAk() == null ? "-" : "ak=" + maskKey(e.getAk()) + "/sk=" + maskKey(e.getSk())));
+                        maskUrl(e.getBaseUrl())));
             }
 
             Optional<SearchEngineConfig> primary = searchConfigService.getPrimaryEngine();

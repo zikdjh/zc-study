@@ -12,7 +12,7 @@ import java.util.UUID;
 /**
  * 模型服务渠道配置表（T-10）
  * LLM/EMBEDDING/SEARCH/IMAGE/AUDIO/RERANK 统一本表管理
- * 搜索引擎通过 service_group = 'SEARCH' + protocol = ANYSEARCH/DOUBAO/TAVILY 区分
+ * 搜索引擎通过 service_group = 'SEARCH' + 固定 protocol 目录区分。
  */
 @Data
 @Entity
@@ -35,7 +35,7 @@ public class ModelService {
     @Column(name = "service_name", nullable = false, length = 128)
     private String serviceName;
 
-    /** 上游协议：OPENAI/ANTHROPIC/GEMINI/QWEN/GLM/OLLAMA/ANYSEARCH/DOUBAO/TAVILY */
+    /** 上游协议；搜索服务仅允许固定的 provider catalog 编码。 */
     @Column(name = "protocol", nullable = false, length = 32)
     private String protocol;
 
@@ -62,8 +62,7 @@ public class ModelService {
 
     /**
      * 扩展配置 JSONB：
-     * - Doubao 搜索：{"ak":"xxx","sk":"xxx"}
-     * - 其他自定义参数
+     * - 仅保留内部兼容元数据，管理端不暴露或编辑。
      */
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "extra_config", columnDefinition = "jsonb")

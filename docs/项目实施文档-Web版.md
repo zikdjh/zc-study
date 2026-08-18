@@ -189,7 +189,7 @@ back/src/main/resources/
 | `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | `localhost` / `6379` / `` | Redis 连接 | 同上 |
 | `MILVUS_HOST` / `MILVUS_PORT` / `MILVUS_USERNAME` / `MILVUS_PASSWORD` | `localhost` / `19612` / `` / `` | Milvus 宿主机连接（容器端口仍为 19530） | 同上 |
 | `RUSTFS_HOST` / `RUSTFS_PORT` / `RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY` | `localhost` / `9100` / `zc0501` / `zc@qq.com0501` | RustFS S3 宿主机连接；控制台为 9101 | 生产必须环境变量 |
-| 搜索引擎密钥 | 无 Spring 环境变量配置 | 管理端写入 `t_model_key.api_key_cipher`；豆包 AK/SK 写入 `t_model_service.extra_config` | 接入搜索前通过管理端配置 |
+| 搜索引擎密钥 | 无 Spring 环境变量配置 | 云供应商由管理端写入 `t_model_key.api_key_cipher`；SearXNG 使用固定本地端点且无需 Key | 接入搜索前通过管理端配置 |
 
 ### 2.5.4 验证与编译结果
 
@@ -359,7 +359,7 @@ public class VectorStoreServiceMilvusImpl implements VectorStoreService {
 
 | 维度 | 迁移前（v1.0，2026-08-07） | 迁移后（v1.1，2026-08-08 ✅） |
 |-----|-------------------------|---------------------------|
-| **搜索引擎渠道** | `application-dev.yaml` 的 `app.search.engines.{anysearch,bocha,doubao,tavily}`（Map 结构） | **DB 表 `t_model_service`**：4 条预置行，`service_group='SEARCH'`，`protocol` 字段枚举区分 4 引擎；`extra_config JSONB` 承载 Doubao AK/SK 等非通用字段 |
+| **搜索引擎渠道** | `application-dev.yaml` 的 `app.search`（已废弃） | **DB 表 `t_model_service`**：7 条固定行，`service_group='SEARCH'`，`protocol` 区分 AnySearch/Tavily/Exa/Querit/Firecrawl/Doubao/SearXNG；SearXNG 固定 `http://localhost:8180` |
 | **API Key** | YAML 明文或环境变量 `${ANYSEARCH_API_KEY:}` 注入 | **DB 表 `t_model_key`**：`api_key_cipher` 字段 AES-256-GCM 加密，`ENC:` 前缀标识密文；每个 Key 独立一行，后续 A2 阶段追加 RANDOM/POLLING 策略 |
 | **全局参数（路由策略/交叉验证）** | YAML `app.search.route-strategy` / `app.search.cross-validate.threshold` 等 | **DB 单例表 `t_search_global_config`（id=1）**：`routing_strategy`、`primary_engine`、`cross_validate_enabled`、`cross_validate_min_agree`、`cross_validate_cosine_thr`，管理端 A5 阶段界面化修改 |
 | **读取方式** | `SearchProperties` @ConfigurationProperties → `YamlSearchConfigServiceImpl` 组装 DTO | **`SearchConfigService` SPI 接口** → 唯一实现 `DbSearchConfigServiceImpl`（Spring Data JPA 读 3 张表组装 DTO，纯接口调用，业务层与数据源解耦） |
@@ -379,7 +379,7 @@ public class VectorStoreServiceMilvusImpl implements VectorStoreService {
 | | `com.back.search.infrastructure.persistence.repository.SearchGlobalConfigRepository` | ~8 | Spring Data JPA Repository：`findFirstByOrderByIdAsc()` 取单例 id=1 | 同上 ✓ |
 | **业务实现层** | `com.back.search.infrastructure.persistence.DbSearchConfigServiceImpl` | ~110 | 实现 SearchConfigService：注入 3 Repository → 组装 2 DTO 返回；无 @Profile 条件，默认唯一实现 | @Service + @RequiredArgsConstructor + final ✓ |
 | **启动校验层** | `com.back.config.verifier.SearchConfigMigrationVerifier` | ~90 | `ApplicationReadyEvent` 监听器：启动时调用接口，打印 Profile / 实现类 / 渠道数 / 全局参数；不阻塞启动 | @Component + SLF4J ✓ |
-| **DDL 脚本** | `resources/db/migration/V1__A0_init_model_service_tables.sql` | 当前文件为准 | Flyway PG 方言脚本：3 张表 CREATE + 预置 4 搜索引擎渠道 INSERT + 全局参数 INSERT | JSONB / BIGSERIAL / schema=agent-study ✓ |
+| **DDL 脚本** | `resources/db/migration/V1__A0_init_model_service_tables.sql` + V5/V6 | 当前文件为准 | Flyway PG 方言脚本：基础表 + 固定 7 搜索供应商 + 本地 SearXNG 注册 + 全局参数 | JSONB / BIGSERIAL / schema=agent-study ✓ |
 | **配置文件** | `application.yaml` + `application-dev.yaml` | ~10 | 原 `app.search` 段改为注释说明，指向 DB 数据字典；Flyway 配置 `spring.flyway.enabled=true` 等 | 无遗留 YAML 搜索配置 ✓ |
 | **BackApplication** | `com.back.BackApplication` | ~10 行变更 | 合并 WebJpaConfig 内部类注解到主类：`@EnableJpaRepositories` + `@EnableJpaAuditing`，移除 `@Profile("!local")` 条件 | JPA 注解无条件激活 ✓ |
 
@@ -491,7 +491,7 @@ CREATE TABLE IF NOT EXISTS t_search_global_config (
 
 | 编号 | 表名 | 用途 | 关键字段数 | 建表阶段（PG 版） | 业务使用阶段 | 关键特性 |
 |-----|-----|-----|----------|----------------|------------|---------|
-| T-10 | `t_model_service` | 模型服务渠道配置表（含搜索 4 引擎） | 21 | **A0（第 1 批 · 2026-08-08 V1 已交付 ✅）** | A1 渠道 CRUD | `model_mapping` JSONB（LLM 名映射）；`extra_config` JSONB（Doubao AK/SK）；`service_group` × `priority` × `weight` 做加权选择；预置 4 条 `service_group='SEARCH'` 行 |
+| T-10 | `t_model_service` | 模型服务渠道配置表（含搜索 7 供应商） | 21 | **A0（第 1 批 · 2026-08-08 V1 已交付 ✅）** | A1 渠道 CRUD | `service_group` × `priority` × `weight` 做加权选择；固定 7 条 `service_group='SEARCH'` 行，端点由目录和迁移管理 |
 | T-11 | `t_model_key` | 多 Key 明细表（含搜索 API Key） | 12 | **A0（第 1 批 · 2026-08-08 V1 已交付 ✅）** | A2 多 Key 管理 | `api_key_cipher` AES-256-GCM 加密，`ENC:` 前缀；单 Key `fail_count` 禁用不影响同渠道；外键级联 DELETE |
 | T-12 | `t_model_ability` | 模型能力表（复合主键） | 5 | P3 字典表扩展 | P3.2 + A1 配合 | (group, model, service_code) 复合主键；多对多：模型 ↔ 渠道 |
 | T-13 | `t_channel_health` | 渠道健康表 | 12 | **A0（V2 已交付 ✅）** | A4 健康监控 | **独立表避免主表膨胀**；仅保留 30 天；每 10 分钟并发度 5 写入 |
@@ -506,7 +506,9 @@ CREATE TABLE IF NOT EXISTS t_search_global_config (
 > **A0 第 1 批建表推进节奏（v1.1 修订）**：
 > - ✅ **Flyway V1（2026-08-08 已交付）**：T-10 t_model_service + T-11 t_model_key + T-20 t_search_global_config（预置 4 个搜索渠道与全局参数单例）
 > - ✅ **Flyway V2（已交付）**：T-13 t_channel_health + T-15 t_audit_log。
-> - ✅ **Flyway V3（已交付）**：将 AnySearch、Bocha、Doubao、Tavily 的已存在搜索渠道同步到当前官方端点元数据。
+> - ✅ **Flyway V3（已交付）**：同步历史搜索渠道端点元数据。
+> - ✅ **Flyway V5（已交付）**：固定 AnySearch、Tavily、Exa、Querit、Firecrawl、Doubao 目录并清理 Bocha/目录外服务。
+> - ✅ **Flyway V6（已交付）**：注册本地 SearXNG，固定地址 `http://localhost:8180`。
 > - ⬜ **后续迁移（按 A0/P3/M1 阶段）**：T-14 t_test_task、T-01 t_user、T-16 t_role_permission、T-18 t_role、T-19 t_user_role、T-12 t_model_ability、T-17 t_task 及业务表。
 >
 > 设计决策：先交付搜索配置 3 张表和两个运维表，让搜索配置落地 DB 单源；其余管理端与业务表继续按里程碑追加，避免阻塞搜索配置迁移任务。
@@ -556,8 +558,8 @@ CREATE TABLE IF NOT EXISTS t_search_global_config (
 | | P5.4 | ChannelBanService：连续 3 次失败 → 异步禁用（`DISABLED_AUTO`）+ 写审计 + 发通知；手动恢复 | 2.5 | P5.3 | ChannelBanService.java + Scheduler |
 | | P5.5 | L3 跨分组切换（延后至 P7 后，依赖亲和性成熟） | — | P7.3 | 暂不实现，仅预留分支 |
 | | **P5 合计** | | **6.5 PD** | | |
-| **P6 搜索整合** | P6.1 | AnySearch + Bocha SearchAdaptor（2 个主引擎）+ 交叉验证器 CrossValidator（余弦相似度 ≥0.92，≥2 引擎一致） | 2.5 | P2.3 | 2 个 SearchAdaptor + CrossValidator.java |
-| | P6.2 | Doubao + Tavily SearchAdaptor（第 3、4 引擎）；不一致时 Doubao 追加投票 | 2 | P6.1 | 2 个 SearchAdaptor |
+| **P6 搜索整合** | P6.1 | 固定 7 供应商目录与 Provider 工厂；云供应商多 Key、SearXNG 免 Key | 2.5 | P2.3 | `SearchProviderCatalog` + 7 个 Provider |
+| | P6.2 | 真实关键词搜索测试与统一结果模型；完整正文按 Markdown 展示 | 2 | P6.1 | `HealthCheckService` + 管理端结果弹窗 |
 | | P6.3 | 搜索网关接入统一 GatewayController + SearchApiProperties AGENT_DIRECTED 策略保留 | 1 | P6.2 | /search 端点 + 路由策略 |
 | | **P6 合计** | | **5.5 PD** | | **可与 P4 并行** |
 | **P7 亲和性缓存** | P7.1 | AffinityCache 接口 + RedisAffinityCache 实现（Web 版）；key=`sessionId` → `service_code`，TTL=affinity_ttl（CaffeineAffinityCache 留空壳给本地版） | 1.5 | P5.2 | AffinityCache.java + RedisAffinityCache |
@@ -583,7 +585,10 @@ com.back.gateway/
 │   ├── AnthropicAdaptor.java
 │   ├── GeminiAdaptor.java
 │   ├── AnySearchAdaptor.java
-│   ├── BochaSearchAdaptor.java
+│   ├── ExaSearchProvider.java
+│   ├── QueritSearchProvider.java
+│   ├── FirecrawlSearchProvider.java
+│   ├── SearxngSearchProvider.java
 │   ├── DoubaoSearchAdaptor.java
 │   ├── TavilySearchAdaptor.java
 │   └── AdaptorFactory.java       // Spring Map 自动注入
@@ -637,7 +642,7 @@ com.back.gateway/
 | ③多Key管理 | **A2** | 后端：ModelKeyService（列表/追加/删除/启停/策略 PUT）；单 Key fail_count；删除 Key 二次确认；KeyDispatcher 接入 ChannelSelector；前端：KeyManagerModal 弹窗 + KeyListCard 脱敏卡（配额进度条）；策略切换 RANDOM/POLLING 单选项；追加 Key 多行粘贴逐行去重 | 3 PD | A1 + 网关 P7.1 可并行 | 后端：ModelKey 相关 5 文件；前端：2 专用组件；验证：3Key×100Req 分布符合策略；禁用 1 Key 另外 2 个正常 | ✅ 学生端多 Key 高可用生效 |
 | ④测试工作台 | **A3** | 后端：TestController 8 接口（T1连通性/T2鉴权/T3模型/T4协议/T5多Key/批量/任务进度/历史）；T3 LLM `max_tokens=1` ping + Search `num=1` test（配额保护）；批量测试异步线程池；T4 协议兼容测试（入口O→上游A/G schema校验）；前端：TestWorkbench 主组件 + TestResultCard（T1~T5 PASS/FAIL卡片）+ BatchTestPanel（并发度 1-10 滑块）+ ProgressSteps + LogViewer | 5 PD | A2 | 后端：8 接口 + TestTask 异步 Service；前端：工作台 + 批量 + 任务详情 + 历史 4 页面；验证：T3 请求体仅 1 Token | ✅ 学生端 Agent 上线前可一键自检渠道可用性 |
 | ⑤健康监控 | **A4** | 后端：ChannelHealthScheduler（每10分钟、线程池=5并发）；ChannelBanService 异步禁用（连续3次FAIL→DISABLED_AUTO+triggered_ban=T+审计+通知）；手动恢复 reset_fail_count + 立即 1 次检测；HealthController 3 接口；前端：HealthDashboard 状态灯矩阵 + 折线图/饼图；HealthTimeline 最近 5 次时间轴；健康详情页（失败请求展开 Headers+Body前2KB + 手动恢复按钮） | 3 PD | **A4 与 A3 并行启动**，依赖 A1 完成 | 后端：Scheduler + BanService + 3 Health 接口；前端：看板 + 详情页；验证：mock 3 次失败→自动禁用；手动恢复→1 条 PASS | ✅ 学生端生产级稳定运行（故障自动转移） |
-| ⑥搜索网关配置 | **A5** | 后端：SearchAdaptor 4 引擎配置 CRUD；AGENT_DIRECTED 路由策略说明；交叉验证参数（阈值/引擎数/投票权重）；前端：SearchEngineCard 4 卡片（AnySearch主+Bocha+Doubao+Tavily）+ CrossValidateSettings 参数表单；测试按钮 | 2 PD | A3/A4 + 网关 P6.3 | 后端：SearchConfigController；前端：2 专用组件；验证：AnySearch=A,Bocha=B→追加Doubao投票 | ✅ 学生端防幻觉交叉验证生效 |
+| ⑥搜索网关配置 | **A5** | 后端：固定 7 供应商配置与真实搜索测试；云供应商多 Key；SearXNG 免 Key；交叉验证参数；前端：7 张供应商卡片 + Markdown 结果展示 | 2 PD | A3/A4 + 网关 P6.3 | 后端：SearchAdminController + Provider 工厂；前端：搜索配置页 | ✅ 学生端防幻觉交叉验证生效 |
 | ⑦系统管理 | **A6** | 后端：UserController（list/role 调整）；AuditLogController（list/详情）；before/after_snapshot JSON 脱敏序列化器；前端：UserRoleTable（角色切换二次确认 ADMIN 降级提示）+ AuditLogTable + JsonDiffViewer（差异字段标红）+ PermissionMatrix（14 权限码矩阵复选框）+ ConfirmDialog 通用二次确认 | 3 PD | **A1 后全程并行**（独立模块，无业务依赖） | 后端：2 Controller + 1 序列化器；前端：5 通用/专用组件；验证：修改渠道→审计日志差异高亮 | — |
 | ⑧权限落地（Web 版） | **A7** | 后端：14 三段式权限码 + t_role_permission 初始化 SQL；`@PreAuthorize("hasAuthority('xxx')")` 贴齐全部 30+ 管理端端点（对应设计文档 §5.3）；前端：Nuxt 版 `v-perm` 指令 + usePermission composable；React 版 `<PermGuard>` HOC + 同名 Hook；入口菜单根据 user_role 动态隐藏。**（Web 版专用，本地版路由守卫与构建剔除不在此处，见本地版文档 M5-03）** | 1.5 PD | A6 完成后，A1-A5 任一即可启动 | 后端：角色权限初始化 SQL + 注解全贴；前端：v-perm/PermGuard + Web 版路由守卫；验证：逐个移除权限码→后端 403；前端按钮级隐藏生效 | ✅ 管理端交付验收（Web 版 FR-6 权限 100%） |
 | ⑨联调+文档（Web 版） | **A8** | Web 版全链路联调：新增渠道→T1~T5 一键测试→启用→健康检测→mock 3 次失败→自动禁用→告警→手动恢复；8 类错误自诊断 useErrorDiagnosis（NETWORK/AUTH/PERMISSION/KEY_INVALID/RATE_LIMIT/CHANNEL_DOWN/PROTOCOL/UPSTREAM_UNKNOWN）→ 排障建议卡片；管理端 Web 版用户手册；5 类测试用例文档；3min 管理端演示视频（Web 版）。**（本地版专用文档/脚本见本地版文档 M5-05）** | 3 PD | 收尾阶段，A1-A7 全部完成 + M4-06 Web 版 E2E 并行 | Web 版联调测试报告；操作手册 PDF；3min 演示视频 | ✅ 管理端 FR-6 整体验收（Web 版通过，配合 M4 打 Gate Web-Done） |
@@ -801,7 +806,7 @@ com.back.gateway/
 | | `AuditLogTable` | 审计日志表格 + 详情抽屉 JSON Diff | TRT + TDrawer | TRT + TDrawer |
 | | `UserRoleTable` | 用户角色表格 + 角色切换二次确认 | TSelect + ConfirmDialog | TSelect + ConfirmDialog |
 | | `PermissionMatrix` | 14 权限码矩阵复选框（预留） | 动态渲染复选框 | 同上 |
-| | `SearchEngineCard` | 搜索引擎配置卡片 + AK/SK 加密 + 测试 | TCard + 内嵌表单 | TCard + 内嵌表单 |
+| | `SearchEngineCard` | 搜索供应商卡片 + 云供应商多 Key + SearXNG 免 Key + 真实搜索测试 | TCard + 内嵌表单 | TCard + 内嵌表单 |
 | | `CrossValidateSettings` | 交叉验证参数表单（阈值/引擎数/投票权重） | TForm rules | TForm rules |
 
 ### 7.4 前端 8 个状态层（Vue Composable ↔ React Hooks 对应）
@@ -846,7 +851,7 @@ com.back.gateway/
 - ③5 类测试（8 端点）：T1~T5 单测 + 批量 + 任务进度 + 历史
 - ④健康监控（3 端点）：dashboard + service read + recover POST
 - ⑤系统管理（3 端点）：审计日志 list + 用户 list + 用户角色 PUT
-- ⑥搜索网关配置（2 端点，预留）：4 引擎 CRUD + 交叉验证参数
+- ⑥搜索网关配置（现有端点）：固定 7 供应商管理 + 多 Key + 真实搜索测试 + 交叉验证参数
 - 合计：~27 核心 + 预留扩展 = 30+
 
 ---
@@ -875,7 +880,7 @@ com.back.gateway/
            │
            ▼ Gate 3 放行 ✅：5 类测试+自动禁用 → 学生端生产级
 【第 7–8 周 · Gate 4】搜索网关 + 学生端 UI（~15 PD）
-  ├─ 管理端关键：A5（搜索网关 4 引擎配置+交叉验证参数）
+  ├─ 管理端关键：A5（搜索网关 7 供应商配置+交叉验证参数）
   ├─ 网关关键：P6（搜索整合 CrossValidator）
   └─ 学生端 Gate 3 放行：M3（TutorAgent+评估引擎 + 19 页面 UI 全量）
            │
@@ -935,7 +940,7 @@ com.back.gateway/
 
 | 风险编号 | 风险项 | 概率 | 影响 | 缓解措施 | 触发应对 |
 |---------|-------|-----|-----|---------|---------|
-| R-01 | LLM 生成幻觉率高（>10%） | 高 | 高 | ① CrossValidator 双引擎 AnySearch+Bocha 交叉验证，≥2 引擎一致才采信（余弦 ≥0.92）② LLM 自检置信度 ≥0.9 通过，<0.7 丢弃 ③ 学生端一键举报 → SFT 样本入库迭代 | 单测覆盖 hallucination_score 字段；抽样 100 条人工核验 |
+| R-01 | LLM 生成幻觉率高（>10%） | 高 | 高 | ① 固定搜索供应商池交叉验证，≥2 引擎一致才采信（余弦 ≥0.92）② LLM 自检置信度 ≥0.9 通过，<0.7 丢弃 ③ 学生端一键举报 → SFT 样本入库迭代 | 单测覆盖 hallucination_score 字段；抽样 100 条人工核验 |
 | R-02 | 多智能体耗时 >45s P99 | 中 | 高 | ① 5 Agent 并行（CompletableFuture）② 流式 SSE 10%/30%/50% 进度即时反馈 ③ 亲和性缓存命中上游 prompt cache 降首 Token | 压测 50 并发；超时返回 task_id 供后续轮询 |
 | R-03 | 外部 AI 服务不稳定/限流 | 中 | 高 | ① 网关 P5 三级故障转移（L1 同层换渠道/L2 跨层降级/L3 跨分组）② ChannelHealthScheduler 每 10 分钟并发 5 检测，连续 3 次禁用 ③ 多 Key RANDOM/POLLING 分摊限流 | 模拟 1 渠道宕机 → 验证自动切换备用 |
 | R-04 | **API Key 泄露或脱敏不严** | 中 | 高 | ① AES-256-GCM 加密存储 DB（前缀 ENC:）② 列表/详情 100% 脱敏 `sk-****1234` ③ 提交空值不修改逻辑 ④ 所有写操作写 t_audit_log 含 IP/UA ⑤ HTTPS 强制传输 | 代码审计 + 抓包验证无明文 Key |
@@ -963,7 +968,7 @@ com.back.gateway/
 | **FR-6 管理端** | 见下表 | 见下表 |
 | **NFR-1 UI** | 美观/流式/卡片化 | LLM 流式逐字渲染；Markdown + KaTeX 公式 + Shiki 代码 + Markmap 导图；资源独立卡片可收藏导出 |
 | **NFR-2 开源标注** | 设计文档 §10 技术栈清单 | 代码库 README / docs/开源组件清单.md 完整标注 30+ 组件名称/版本/协议/来源 |
-| **NFR-3 防幻觉** | 三级校验 | ① 搜索素材：AnySearch=A, Bocha=B → 追加 Doubao 第三引擎投票 ② 文档 hallucination_score ≥0.9 ③ 举报功能可用 |
+| **NFR-3 防幻觉** | 三级校验 | ① 搜索素材：从固定供应商池选取至少 2 个结果源进行交叉验证 ② 文档 hallucination_score ≥0.9 ③ 举报功能可用 |
 | **NFR-4 响应** | P99 + 进度追踪 | 画像回复 P99 ≤2.5s；文档生成 10%/30%/50%/70%/90% 进度 SSE 推送；取消按钮生效 |
 
 ### 11.2 管理端专项验证清单（Web 版 FR-6 验收用）
@@ -986,7 +991,7 @@ com.back.gateway/
 | | 点击「手动恢复」按钮 | 立即出现 1 条 PASS 健康记录；status 回到 ENABLED |
 | **⑥ 系统管理** | 修改渠道权重 50→80 | 审计日志详情抽屉 → before `weight:50` / after `weight:80` 差异高亮 |
 | | ADMIN → STUDENT 降级 | 弹窗「您将失去管理员权限，确定？」二次确认 |
-| **⑦ 搜索网关** | AnySearch=A, Bocha=B（不一致） | 自动追加 Doubao 第三引擎，按 2:1 多数投票决定采信结果 |
+| **⑦ 搜索网关** | 任意两个启用供应商结果不一致 | 按当前路由与交叉验证参数追加供应商，按多数结果决定采信内容 |
 
 ---
 
@@ -1012,7 +1017,7 @@ com.back.gateway/
 | **Web 版实施文档（本文件）** | `docs/项目实施文档-Web版.md` | 12 章节 Web 版 12 周全流程实施指导 |
 | **本地版实施文档（配套）** | `docs/项目实施文档-本地版.md` | 第 13–14 周 M5 适配收尾（Gate Web-Done 后启动） |
 | 开源组件清单 | `docs/开源组件清单.md` | 设计文档 §10 技术栈清单导出，满足 NFR-2 |
-| Web 版部署手册 | `docs/部署手册-Web版.md` | 环境变量（API Key 注入）、profile=dev 启动命令、PG/Redis/Milvus/RustFS 初始化、Nginx 配置 |
+| Web 版部署手册 | `docs/部署手册-Web版.md` | 数据库 Key 配置、profile=dev 启动命令、PG/Redis/Milvus/RustFS 初始化、Nginx 配置 |
 | 管理端操作手册 | `docs/管理端操作手册.md` | 新增渠道→测试→启用→健康→自动禁用→恢复 图文步骤；5 类测试用例说明；8 类错误排障 |
 | API 文档 | `docs/api.html`（或 Swagger UI） | SpringDoc OpenAPI，30+ 管理端 + 9 学生端 + 3 网关内部端点 |
 | GitFlow 分支规范 | `docs/GITFLOW.md` | main / develop / feature/* / release/x.y.z 流程；10 个 feature/gateway-* 分支规范 |
