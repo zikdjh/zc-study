@@ -1,13 +1,13 @@
 .chat-view {
   display: grid;
   width: 100%;
-  height: calc(100svh - 132px);
+  height: calc(100svh - 116px);
   min-height: 560px;
   grid-template-columns: 238px minmax(0, 1fr);
   overflow: hidden;
   background: var(--app-surface);
   border: 1px solid var(--app-border);
-  border-radius: 8px;
+  border-radius: 10px;
   box-shadow: var(--app-shadow);
 }
 
@@ -15,17 +15,17 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  background: var(--app-surface-muted);
+  background: color-mix(in srgb, var(--app-surface-muted) 74%, var(--app-surface));
   border-right: 1px solid var(--app-border);
 }
 
 .conversation-pane-heading {
   display: flex;
-  min-height: 82px;
+  min-height: 76px;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 18px;
+  padding: 16px 17px;
   border-bottom: 1px solid var(--app-border);
 }
 
@@ -56,7 +56,8 @@
   text-align: left;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: 8px;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
   cursor: pointer;
 }
 
@@ -64,6 +65,10 @@
 .conversation-item.is-active {
   background: var(--app-surface);
   border-color: var(--app-border);
+}
+
+.conversation-item:hover {
+  transform: translateX(1px);
 }
 
 .conversation-item.is-active {
@@ -148,11 +153,11 @@
 
 .chat-toolbar {
   display: flex;
-  min-height: 82px;
+  min-height: 76px;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 14px 22px;
+  padding: 13px 20px;
   border-bottom: 1px solid var(--app-border);
 }
 
@@ -214,7 +219,7 @@
 .message-scroll {
   min-height: 0;
   overflow-y: auto;
-  background: color-mix(in srgb, var(--app-canvas) 44%, var(--app-surface));
+  background: color-mix(in srgb, var(--app-canvas) 58%, var(--app-surface));
 }
 
 .message-list {
@@ -340,7 +345,7 @@
 }
 
 .composer-shell {
-  padding: 14px 20px 16px;
+  padding: 12px 18px 14px;
   background: var(--app-surface);
   border-top: 1px solid var(--app-border);
 }
