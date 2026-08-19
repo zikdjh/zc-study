@@ -6,6 +6,13 @@ back/target/
 !**/src/main/**/target/
 !**/src/test/**/target/
 
+# Python / FastAPI local backend
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
 ### STS ###
 .apt_generated
 .classpath
