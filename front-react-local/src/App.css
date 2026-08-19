@@ -13,9 +13,25 @@ select {
 }
 
 .app-shell {
+  position: relative;
+  isolation: isolate;
   min-height: 100svh;
   color: var(--app-text);
-  background: var(--app-canvas);
+  background: color-mix(in srgb, var(--app-canvas) 82%, transparent);
+}
+
+.app-shell::before {
+  position: fixed;
+  z-index: -1;
+  inset: -24px;
+  background-image: var(--app-background-image);
+  background-position: var(--app-background-position);
+  background-size: cover;
+  content: '';
+  filter: blur(var(--app-background-blur));
+  opacity: var(--app-background-opacity);
+  pointer-events: none;
+  transform: scale(1.04);
 }
 
 .app-layout,
@@ -184,7 +200,7 @@ select {
 
 .workspace-layout {
   min-width: 0;
-  background: var(--app-canvas);
+  background: color-mix(in srgb, var(--app-canvas) 86%, transparent);
 }
 
 .workspace-header {

@@ -8,7 +8,7 @@ Local 版主前端，使用 React 19、TypeScript、Vite、TDesign React 和 Val
 - 学习任务：多画像、分类搜索、切换、重命名、归档及独立学习对话。
 - 资源库：统一管理 Agent 生成和本地导入的文档、图片、视频，支持搜索、筛选、收藏、归档和详情预览。
 - 服务配置：大语言、图像、视频、向量模型和固定搜索供应商配置原型。
-- 偏好设置：四套主题，通过 TDesign Token 和 `--app-*` 变量切换。
+- 偏好设置与主题编辑：四套预设主题、自定义颜色、本地背景图片、透明度/柔化调节和 localStorage 持久化。
 
 当前页面状态主要保存在 React 内存或 localStorage，画像、分类和服务配置尚未接入 Local FastAPI 持久化。
 
@@ -31,6 +31,7 @@ src/
 ├─ features/chat/           # 通用聊天
 ├─ features/learning/       # 学习画像工作区
 ├─ features/resources/      # 文档、图片、视频资源库
+├─ features/theme-editor/   # 自定义主题与背景编辑器
 ├─ features/service-config/ # 模型与搜索配置
 └─ themes/                  # 主题定义与管理
 ```

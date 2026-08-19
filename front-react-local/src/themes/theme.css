@@ -13,4 +13,8 @@
   --app-warning: #c98716;
   --app-danger: #d94d5c;
   --app-shadow: 0 14px 34px rgba(31, 55, 93, 0.08);
+  --app-background-image: none;
+  --app-background-opacity: 0;
+  --app-background-blur: 0px;
+  --app-background-position: center;
 }
