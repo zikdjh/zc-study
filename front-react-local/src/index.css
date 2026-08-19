@@ -11,6 +11,16 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+html[data-theme='research-light'],
+html[data-theme='warm-paper'],
+html[data-theme='ocean-lab'] {
+  color-scheme: light;
+}
+
+html[data-theme='graphite-night'] {
+  color-scheme: dark;
+}
+
 html,
 body {
   min-width: 900px;
@@ -20,6 +30,8 @@ body {
 
 body {
   min-height: 100svh;
+  overflow: hidden;
+  background: var(--app-canvas);
 }
 
 #root {
@@ -28,4 +40,53 @@ body {
 
 a {
   color: inherit;
+}
+
+::selection {
+  color: var(--app-surface);
+  background: var(--app-brand);
+}
+
+button,
+select,
+input,
+textarea {
+  outline: none;
+}
+
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+.t-button:focus-visible,
+.t-input:focus-within,
+.t-textarea:focus-within {
+  outline: 2px solid color-mix(in srgb, var(--app-brand) 52%, transparent);
+  outline-offset: 2px;
+}
+
+* {
+  scrollbar-color: color-mix(in srgb, var(--app-text-muted) 40%, transparent) transparent;
+  scrollbar-width: thin;
+}
+
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--app-text-muted) 34%, transparent);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--app-text-muted) 54%, transparent);
+  background-clip: padding-box;
 }

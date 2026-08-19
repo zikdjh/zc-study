@@ -29,15 +29,16 @@ select {
   display: flex;
   flex-direction: column;
   flex: 0 0 auto;
-  width: 232px !important;
-  max-width: 232px !important;
-  min-width: 232px !important;
-  flex-basis: 232px !important;
+  width: 220px !important;
+  max-width: 220px !important;
+  min-width: 220px !important;
+  flex-basis: 220px !important;
   min-height: 100svh;
   overflow: hidden;
   color: var(--app-sidebar-text);
   background: var(--app-sidebar);
   border-right: 1px solid color-mix(in srgb, var(--app-sidebar-text) 12%, transparent);
+  box-shadow: 8px 0 24px color-mix(in srgb, var(--app-sidebar) 22%, transparent);
   transition: width 180ms ease, transform 180ms ease;
 }
 
@@ -52,20 +53,20 @@ select {
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 88px;
-  padding: 20px 18px;
+  min-height: 82px;
+  padding: 18px 16px;
 }
 
 .brand-mark {
   display: grid;
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   flex: 0 0 auto;
   place-items: center;
   color: var(--app-sidebar);
   background: var(--app-brand);
-  border-radius: 10px;
-  box-shadow: 0 8px 20px color-mix(in srgb, var(--app-brand) 28%, transparent);
+  border-radius: 9px;
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--app-brand) 24%, transparent);
 }
 
 .brand-mark svg {
@@ -104,7 +105,7 @@ select {
 }
 
 .sidebar-caption {
-  padding: 0 20px 10px;
+  padding: 0 18px 9px;
   color: color-mix(in srgb, var(--app-sidebar-text) 44%, transparent);
   font-size: 11px;
   font-weight: 600;
@@ -118,9 +119,11 @@ select {
 }
 
 .sidebar-menu .t-menu__item {
-  height: 44px;
-  margin: 4px 12px;
-  border-radius: 7px;
+  position: relative;
+  height: 42px;
+  margin: 3px 10px;
+  border-radius: 8px;
+  font-size: 12px;
 }
 
 .sidebar-menu .t-menu__item:hover {
@@ -129,7 +132,19 @@ select {
 
 .sidebar-menu .t-menu__item.t-is-active {
   color: #ffffff;
-  background: color-mix(in srgb, var(--app-brand) 72%, var(--app-sidebar));
+  background: color-mix(in srgb, var(--app-brand) 74%, var(--app-sidebar));
+  box-shadow: 0 7px 16px color-mix(in srgb, var(--app-brand) 18%, transparent);
+}
+
+.sidebar-menu .t-menu__item.t-is-active::before {
+  position: absolute;
+  top: 9px;
+  bottom: 9px;
+  left: 0;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: #ffffff;
+  content: '';
 }
 
 .sidebar-menu .t-menu__item .t-icon {
@@ -140,13 +155,13 @@ select {
 .sidebar-footer {
   display: grid;
   gap: 22px;
-  padding: 18px;
+  padding: 16px;
 }
 
 .storage-indicator {
   padding: 13px;
   border: 1px solid color-mix(in srgb, var(--app-sidebar-text) 14%, transparent);
-  border-radius: 7px;
+  border-radius: 8px;
   background: color-mix(in srgb, var(--app-sidebar-text) 5%, transparent);
 }
 
@@ -179,11 +194,12 @@ select {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 72px;
-  padding: 0 30px;
+  min-height: 66px;
+  padding: 0 26px;
   color: var(--app-text);
   background: color-mix(in srgb, var(--app-surface) 94%, transparent);
   border-bottom: 1px solid var(--app-border);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--app-border) 72%, transparent), 0 8px 22px color-mix(in srgb, var(--app-text) 4%, transparent);
   backdrop-filter: blur(14px);
 }
 
@@ -220,6 +236,11 @@ select {
   font-weight: 600;
 }
 
+.breadcrumb-copy span,
+.breadcrumb-copy strong {
+  line-height: 1;
+}
+
 .workspace-header .t-button {
   color: var(--app-text-muted);
 }
@@ -236,6 +257,7 @@ select {
 .workspace-content {
   min-width: 0;
   overflow: auto;
+  scrollbar-gutter: stable;
 }
 
 .view-loading {
@@ -247,15 +269,15 @@ select {
 }
 
 .content-frame {
-  width: min(1260px, 100%);
+  width: min(1320px, 100%);
   margin: 0 auto;
-  padding: 42px 42px 60px;
+  padding: 34px 36px 56px;
 }
 
 .content-frame.chat-content-frame {
-  width: min(1380px, 100%);
-  padding-top: 30px;
-  padding-bottom: 30px;
+  width: min(1440px, 100%);
+  padding-top: 24px;
+  padding-bottom: 26px;
 }
 
 .page-intro {
@@ -271,7 +293,7 @@ select {
   max-width: 680px;
   margin: 9px 0 8px;
   color: var(--app-text);
-  font-size: 36px;
+  font-size: 32px;
   font-weight: 650;
   letter-spacing: 0;
   line-height: 1.14;
@@ -282,8 +304,8 @@ select {
   max-width: 620px;
   margin: 0;
   color: var(--app-text-muted);
-  font-size: 14px;
-  line-height: 1.7;
+  font-size: 13px;
+  line-height: 1.65;
 }
 
 .eyebrow {
@@ -307,13 +329,20 @@ select {
   color: var(--app-text);
   background: var(--app-surface);
   border: 1px solid var(--app-border);
-  border-radius: 8px;
+  border-radius: 10px;
   box-shadow: var(--app-shadow);
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.t-card.panel-card:hover,
+.t-card.stat-card:hover {
+  border-color: color-mix(in srgb, var(--app-brand) 30%, var(--app-border));
+  box-shadow: 0 16px 34px color-mix(in srgb, var(--app-text) 9%, transparent);
 }
 
 .t-card.stat-card {
-  min-height: 158px;
-  padding: 19px;
+  min-height: 146px;
+  padding: 18px;
 }
 
 .stat-card .t-card__body,
@@ -381,7 +410,7 @@ select {
 }
 
 .panel-card {
-  padding: 22px;
+  padding: 20px;
 }
 
 .panel-heading {
@@ -583,7 +612,7 @@ select {
   padding: clamp(22px, 8vw, 86px);
   background: var(--app-surface);
   border: 1px solid var(--app-border);
-  border-radius: 8px;
+  border-radius: 10px;
   box-shadow: var(--app-shadow);
 }
 
@@ -618,6 +647,34 @@ select {
 .settings-view {
   display: grid;
   gap: 18px;
+}
+
+.t-button {
+  border-radius: 7px;
+  font-weight: 600;
+  transition: background-color 160ms ease, border-color 160ms ease, box-shadow 160ms ease, color 160ms ease, transform 160ms ease;
+}
+
+.t-button:not(:disabled):active {
+  transform: translateY(1px);
+}
+
+.t-input,
+.t-textarea,
+.t-select,
+.t-input__inner,
+.t-textarea__inner {
+  border-radius: 7px;
+}
+
+.t-input__inner,
+.t-textarea__inner {
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.t-input__inner:hover,
+.t-textarea__inner:hover {
+  border-color: color-mix(in srgb, var(--app-brand) 34%, var(--app-border));
 }
 
 .settings-card {

@@ -1,6 +1,6 @@
 .learning-module {
   display: grid;
-  gap: 18px;
+  gap: 16px;
 }
 
 .learning-module-header {
@@ -13,7 +13,7 @@
 .learning-module-header h1 {
   margin: 7px 0 6px;
   color: var(--app-text);
-  font-size: 30px;
+  font-size: 29px;
   font-weight: 650;
 }
 
@@ -29,13 +29,13 @@
   overflow: hidden;
   background: var(--app-surface);
   border: 1px solid var(--app-border);
-  border-radius: 8px;
+  border-radius: 10px;
   box-shadow: var(--app-shadow);
 }
 
 .active-profile-selector {
   display: flex;
-  min-height: 72px;
+  min-height: 68px;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
@@ -64,7 +64,7 @@
   place-items: center;
   color: var(--app-brand);
   background: color-mix(in srgb, var(--app-brand) 10%, var(--app-surface));
-  border-radius: 7px;
+  border-radius: 9px;
 }
 
 .active-profile-icon svg {
@@ -420,7 +420,8 @@
   padding: 5px;
   background: var(--app-surface-muted);
   border: 1px solid var(--app-border);
-  border-radius: 8px;
+  border-radius: 9px;
+  box-shadow: 0 5px 16px color-mix(in srgb, var(--app-text) 5%, transparent);
 }
 
 .learning-tabs button {
@@ -655,7 +656,8 @@
   place-items: center;
   color: #ffffff;
   background: var(--app-brand);
-  border-radius: 7px;
+  border-radius: 9px;
+  box-shadow: 0 5px 16px color-mix(in srgb, var(--app-text) 5%, transparent);
 }
 
 .profile-agent-mark svg {
