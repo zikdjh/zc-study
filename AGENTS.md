@@ -2,7 +2,9 @@
 
 ## Project Structure & Module Organization
 
-This repository contains a Spring Boot backend and four frontend variants. Backend source is under `back/src/main/java`, Flyway migrations under `back/src/main/resources/db/migration`, and JUnit tests under `back/src/test/java`. The primary UI is `front-nuxt` (Nuxt 4, Vue, Pinia, TDesign); `front-nuxt-local` is the local variant. `front-react` and `front-react-local` are Vite/React variants. Project notes live in `docs/`; frontend assets live in `public/` or `src/assets/`.
+This repository contains the Spring Boot Web backend, an independent FastAPI Local backend, and four frontend variants. Web backend source is under `back/src/main/java`; Local backend source is under `back-local/app`, with SQLite migrations in `back-local/app/infrastructure/persistence/migrations`. The active Local UI is `front-react-local` (React, Vite, TDesign); `front-nuxt-local` is retained but not the current Local delivery target. Project notes live in `docs/`; frontend assets live in `public/` or `src/assets/`.
+
+Local backend code follows `domain` → `application` → `infrastructure` → `api` boundaries. Keep AgentScope workflows in `back-local/app/agents`; agents must use application ports instead of opening SQLite, Zvec, DiskCache, or files directly.
 
 ## Backend Package Layout
 
@@ -22,16 +24,20 @@ Run commands from the module directory:
 
 - `cd back; .\mvnw.cmd test` compiles Java 21 code and runs the JUnit suite.
 - `cd back; .\mvnw.cmd spring-boot:run` starts the backend with the active Spring profile.
+- `cd back-local; uv sync` installs the Local Python environment from `pyproject.toml`.
+- `cd back-local; uv run python -m compileall -q app` performs the current Local backend syntax build check.
 - `cd front-nuxt; npm install; npm run dev` serves Nuxt on port 3000. Use `npm run build` for production or `npm run generate` for static output.
 - `cd front-react; npm install; npm run dev` starts Vite; `npm run build` type-checks then builds; `npm run lint` runs oxlint. Use the same commands in the `*-local` counterpart.
 
 ## Coding Style & Naming Conventions
 
-Use 4-space indentation in Java and 2-space indentation in TypeScript/Vue/React, matching nearby code. Use PascalCase for Java classes and camelCase for members. Name Vue pages by route (`app/pages/admin/...`) and composables with `useXxx`. Prefer typed DTOs and the existing domain-port/application/infrastructure boundaries. React uses oxlint; Nuxt has no lint script, so preserve existing formatting and types.
+Use 4-space indentation in Java and Python, and 2-space indentation in TypeScript/Vue/React, matching nearby code. Use PascalCase for Java classes, Python classes, and React components; use camelCase for Java/TypeScript members and snake_case for Python members. Prefer typed DTOs and existing domain-port/application/infrastructure boundaries. React uses oxlint; Python tooling is Ruff, mypy, and pytest.
 
 ## Testing Guidelines
 
 Tests use JUnit 5 with Spring Boot support and Mockito. Name unit tests `*Test.java` and place them under the matching production package. Run `cd back; .\mvnw.cmd test`; no coverage threshold is configured. Frontend changes should pass the relevant production build and React lint when applicable.
+
+Local backend tests belong in `back-local/tests` and use pytest. Until the dedicated test branch begins, Local backend changes must at least pass `uv run python -m compileall -q app`; do not claim runtime ORM or API verification when dependencies or services were not exercised.
 
 ## Commit & Pull Request Guidelines
 
@@ -39,4 +45,4 @@ Follow the history's Conventional Commit style: `feat(m1): ...`, `fix(storage): 
 
 ## Security & Configuration Tips
 
-Do not commit secrets or local overrides. Use ignored `.env*` and `application-local.yaml` files for credentials. Review Flyway migrations before changing schema-backed search configuration. Search providers are fixed to AnySearch, Tavily, Exa, Querit, Firecrawl, Doubao, and local SearXNG (`http://localhost:8180`); manage encrypted multi-key records through `/admin/search`, while SearXNG is keyless, and never add provider credentials to source files.
+Do not commit secrets or local overrides. Web credentials use ignored `.env*` and `application-local.yaml` files; Local FastAPI credentials must remain in ignored environment or Local configuration files until its encrypted configuration store is implemented. Review Web Flyway migrations before changing schema-backed Web search configuration. Search providers are fixed to AnySearch, Tavily, Exa, Querit, Firecrawl, Doubao, and local SearXNG (`http://localhost:8180`); SearXNG is keyless, and provider credentials must never appear in source or documentation.
