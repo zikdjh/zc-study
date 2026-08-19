@@ -13,10 +13,11 @@ Local 版 FastAPI 后端的基础骨架。当前提交冻结了学习画像模�
 - `LearningPath` / `LearningPathNode`：画像专属学习路径和节点。
 - `KnowledgeResource` / `ProfileResourceLink`：文档、图片、视频资源元数据及画像关联；支持生成/导入来源、收藏和归档。
 - `TutorSession` / `AssessmentReport`：辅导上下文和学习评估结果。
+- `ThemeConfiguration`：自定义主题名称、颜色 Token 和背景显示参数；当前选中主题不写入 SQLite。
 
 ## 持久化约定
 
-SQLite 是业务事实的唯一来源；JSON 维度使用 TEXT 序列化，向量写入 Zvec，派生结果写入 DiskCache。实体模型在 `app/infrastructure/persistence/models/`，纯领域对象在 `app/domain/entities/`，迁移位于 `app/infrastructure/persistence/migrations/`，其中 `0002_resource_library.sql` 扩展资源库字段。
+SQLite 是业务事实的唯一来源；JSON 维度使用 TEXT 序列化，向量写入 Zvec，派生结果写入 DiskCache。实体模型在 `app/infrastructure/persistence/models/`，纯领域对象在 `app/domain/entities/`。`0002_resource_library.sql` 扩展资源库字段，`0003_theme_configurations.sql` 创建自定义主题表。
 
 依赖安装后可使用 `uv run python -m compileall -q app` 做语法检查。
 
@@ -25,6 +26,7 @@ SQLite 是业务事实的唯一来源；JSON 维度使用 TEXT 序列化，向�
 ```powershell
 uv sync
 uv run python -m compileall -q app
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-后端计划绑定 `http://127.0.0.1:8000`。当前尚未实现 FastAPI `main.py`、迁移执行器、仓储和业务接口，因此不能启动正式 API 服务。
+后端绑定 `http://127.0.0.1:8000`。当前已提供 `/api/health` 和 `/api/themes`，其他画像、资源和 AgentScope 接口仍待实现；完整迁移执行器尚未落地，主题表启动时会幂等创建。

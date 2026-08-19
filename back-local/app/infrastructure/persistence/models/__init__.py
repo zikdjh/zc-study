@@ -14,6 +14,7 @@ from .learning import (
     ProfileSnapshotModel,
     TutorSessionModel,
 )
+from .theme import ThemeConfigurationModel
 
 __all__ = [
     "AssessmentReportModel",
@@ -28,4 +29,5 @@ __all__ = [
     "ProfileSignalModel",
     "ProfileSnapshotModel",
     "TutorSessionModel",
+    "ThemeConfigurationModel",
 ]

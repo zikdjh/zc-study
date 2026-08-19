@@ -18,7 +18,8 @@ import { LearningModuleView } from './features/learning/LearningModuleView'
 import { ResourceLibraryView } from './features/resources/ResourceLibraryView'
 import { ThemeEditorView } from './features/theme-editor/ThemeEditorView'
 import { deleteThemeBackground, hydrateThemeBackground, saveThemeBackground } from './themes/themeBackgroundStore'
-import { applyTheme, deleteCustomTheme, getAvailableThemes, getStoredTheme, saveCustomTheme, saveTheme } from './themes/themeManager'
+import { deleteThemeConfiguration, listCustomThemes, saveThemeConfiguration } from './api/themeApi'
+import { applyTheme, getAvailableThemes, getStoredTheme, saveTheme } from './themes/themeManager'
 import { defaultThemeId, themePresets } from './themes/themePresets'
 import type { ThemeId, ThemePreset } from './themes/themeTypes'
 import './App.css'
@@ -61,11 +62,19 @@ function App() {
     let active = true
     const loadThemes = async () => {
       const storedTheme = getStoredTheme()
-      const availableThemes = await Promise.all(getAvailableThemes().map(hydrateThemeBackground))
+      let customThemes: ThemePreset[] = []
+      try {
+        customThemes = await listCustomThemes()
+      } catch {
+        customThemes = []
+      }
+      const availableThemes = await Promise.all([...getAvailableThemes(), ...customThemes].map(hydrateThemeBackground))
       if (!active) return
       setThemes(availableThemes)
-      setThemeId(storedTheme)
-      applyTheme(availableThemes.find((theme) => theme.id === storedTheme) ?? themePresets[defaultThemeId])
+      const selectedTheme = availableThemes.find((theme) => theme.id === storedTheme) ?? themePresets[defaultThemeId]
+      setThemeId(selectedTheme.id)
+      saveTheme(selectedTheme.id)
+      applyTheme(selectedTheme)
     }
     void loadThemes()
     return () => { active = false }
@@ -112,8 +121,9 @@ function App() {
       background: storedTheme.background ? { ...storedTheme.background, image: runtimeImage } : undefined,
     }
 
-    saveCustomTheme(storedTheme)
-    const availableThemes = await Promise.all(getAvailableThemes().map(hydrateThemeBackground))
+    await saveThemeConfiguration(storedTheme)
+    const customThemes = await listCustomThemes()
+    const availableThemes = await Promise.all([...getAvailableThemes(), ...customThemes].map(hydrateThemeBackground))
     setThemes(availableThemes)
     setThemeId(runtimeTheme.id)
     applyTheme(runtimeTheme)
@@ -121,9 +131,10 @@ function App() {
   }
 
   async function deleteEditedTheme(themeIdToDelete: ThemeId) {
+    await deleteThemeConfiguration(themeIdToDelete)
     await deleteThemeBackground(themeIdToDelete)
-    deleteCustomTheme(themeIdToDelete)
-    const availableThemes = await Promise.all(getAvailableThemes().filter((theme) => theme.id !== themeIdToDelete).map(hydrateThemeBackground))
+    const customThemes = await listCustomThemes()
+    const availableThemes = await Promise.all([...getAvailableThemes(), ...customThemes].map(hydrateThemeBackground))
     const fallback = availableThemes.find((theme) => theme.id === themeId) ?? themePresets[defaultThemeId]
     setThemes(availableThemes)
     setThemeId(fallback.id)

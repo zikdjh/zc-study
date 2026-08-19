@@ -14,6 +14,7 @@ from .learning import (
     ProfileSnapshot,
     TutorSession,
 )
+from .theme import ThemeConfiguration
 
 __all__ = [
     "AssessmentReport",
@@ -28,4 +29,5 @@ __all__ = [
     "ProfileSignal",
     "ProfileSnapshot",
     "TutorSession",
+    "ThemeConfiguration",
 ]
