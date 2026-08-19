@@ -2,7 +2,7 @@ import { defaultThemeId, themePresets } from './themePresets'
 import type { ThemeBackground, ThemeId, ThemePreset } from './themeTypes'
 
 const themeStorageKey = 'agent.local.theme'
-const customThemesStorageKey = 'agent.local.custom-themes'
+const legacyCustomThemesStorageKey = 'agent.local.custom-themes'
 
 const defaultBackground: ThemeBackground = {
   image: null,
@@ -11,13 +11,8 @@ const defaultBackground: ThemeBackground = {
   position: 'center',
 }
 
-function isTheme(value: unknown): value is ThemePreset {
-  if (!value || typeof value !== 'object') return false
-  const candidate = value as Partial<ThemePreset>
-  return typeof candidate.id === 'string'
-    && typeof candidate.label === 'string'
-    && typeof candidate.description === 'string'
-    && !!candidate.tokens
+function isThemeId(value: string): value is ThemeId {
+  return value.length > 0
 }
 
 function getColorScheme(color: string): 'light' | 'dark' {
@@ -29,15 +24,12 @@ function getColorScheme(color: string): 'light' | 'dark' {
 }
 
 export function getAvailableThemes(): ThemePreset[] {
-  let customThemes: ThemePreset[] = []
   try {
-    const stored = window.localStorage.getItem(customThemesStorageKey)
-    const parsed = stored ? JSON.parse(stored) : []
-    customThemes = Array.isArray(parsed) ? parsed.filter(isTheme) : []
+    window.localStorage.removeItem(legacyCustomThemesStorageKey)
   } catch {
-    customThemes = []
+    // Legacy cache cleanup should not block built-in themes.
   }
-  return [...Object.values(themePresets), ...customThemes]
+  return Object.values(themePresets)
 }
 
 export function getTheme(themeId: ThemeId): ThemePreset {
@@ -47,7 +39,7 @@ export function getTheme(themeId: ThemeId): ThemePreset {
 export function getStoredTheme(): ThemeId {
   try {
     const value = window.localStorage.getItem(themeStorageKey) as ThemeId | null
-    return value && getAvailableThemes().some((theme) => theme.id === value) ? value : defaultThemeId
+    return value && isThemeId(value) ? value : defaultThemeId
   } catch {
     return defaultThemeId
   }
@@ -88,28 +80,5 @@ export function saveTheme(themeId: ThemeId): void {
     window.localStorage.setItem(themeStorageKey, themeId)
   } catch {
     // Private browsing or restricted storage should not block the UI.
-  }
-}
-
-export function saveCustomTheme(theme: ThemePreset): void {
-  try {
-    const customThemes = getAvailableThemes().filter((item) => item.custom && item.id !== theme.id)
-    const serializableTheme = {
-      ...theme,
-      custom: true,
-      background: theme.background ? { ...theme.background, image: null } : undefined,
-    }
-    window.localStorage.setItem(customThemesStorageKey, JSON.stringify([...customThemes, serializableTheme]))
-  } catch {
-    // Private browsing or restricted storage should not block the editor.
-  }
-}
-
-export function deleteCustomTheme(themeId: ThemeId): void {
-  try {
-    const customThemes = getAvailableThemes().filter((item) => item.custom && item.id !== themeId)
-    window.localStorage.setItem(customThemesStorageKey, JSON.stringify(customThemes))
-  } catch {
-    // Private browsing or restricted storage should not block the editor.
   }
 }

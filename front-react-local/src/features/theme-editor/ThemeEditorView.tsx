@@ -128,7 +128,7 @@ export function ThemeEditorView({ baseTheme, onSave, onCancel, onDelete }: Theme
     try {
       await onSave({ ...draft, id, label, description: draft.description.trim() || '我的本地主题', custom: true, background }, backgroundFile)
     } catch {
-      setSaveError('背景图片保存失败，请检查本机可用存储空间或浏览器存储权限。')
+      setSaveError('主题保存失败，请确认 Local 后端已启动，并检查本机存储空间。')
     }
   }
 
