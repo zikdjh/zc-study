@@ -94,7 +94,12 @@ export function saveTheme(themeId: ThemeId): void {
 export function saveCustomTheme(theme: ThemePreset): void {
   try {
     const customThemes = getAvailableThemes().filter((item) => item.custom && item.id !== theme.id)
-    window.localStorage.setItem(customThemesStorageKey, JSON.stringify([...customThemes, { ...theme, custom: true }]))
+    const serializableTheme = {
+      ...theme,
+      custom: true,
+      background: theme.background ? { ...theme.background, image: null } : undefined,
+    }
+    window.localStorage.setItem(customThemesStorageKey, JSON.stringify([...customThemes, serializableTheme]))
   } catch {
     // Private browsing or restricted storage should not block the editor.
   }

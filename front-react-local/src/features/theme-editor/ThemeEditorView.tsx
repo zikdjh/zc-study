@@ -15,7 +15,7 @@ import './themeEditor.css'
 
 type ThemeEditorViewProps = {
   baseTheme: ThemePreset
-  onSave: (theme: ThemePreset) => void
+  onSave: (theme: ThemePreset, backgroundFile: File | null | undefined) => void | Promise<void>
   onCancel: () => void
   onDelete: (themeId: ThemePreset['id']) => void
 }
@@ -72,11 +72,15 @@ function ColorField({
 
 export function ThemeEditorView({ baseTheme, onSave, onCancel, onDelete }: ThemeEditorViewProps) {
   const [draft, setDraft] = useState(() => cloneTheme(baseTheme))
+  const [backgroundFile, setBackgroundFile] = useState<File | null | undefined>(undefined)
   const [imageError, setImageError] = useState('')
+  const [saveError, setSaveError] = useState('')
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     setDraft(cloneTheme(baseTheme))
+    setBackgroundFile(undefined)
+    setSaveError('')
   }, [baseTheme])
 
   useEffect(() => {
@@ -105,27 +109,32 @@ export function ThemeEditorView({ baseTheme, onSave, onCancel, onDelete }: Theme
       setImageError('请选择图片文件。')
       return
     }
-    if (file.size > 4 * 1024 * 1024) {
-      setImageError('图片需要小于 4 MB。')
-      return
-    }
-    const reader = new FileReader()
-    reader.onload = () => {
-      setImageError('')
-      updateBackground({ image: typeof reader.result === 'string' ? reader.result : null })
-    }
-    reader.readAsDataURL(file)
+    setImageError('')
+    setBackgroundFile(file)
+    updateBackground({ image: URL.createObjectURL(file) })
   }
 
   function resetDraft() {
     setDraft(cloneTheme(baseTheme))
+    setBackgroundFile(undefined)
     setImageError('')
+    setSaveError('')
   }
 
-  function saveDraft() {
+  async function saveDraft() {
     const label = draft.label.trim() || '自定义主题'
     const id: ThemePreset['id'] = draft.custom && draft.id.startsWith('custom-') ? draft.id : `custom-${Date.now()}` as ThemePreset['id']
-    onSave({ ...draft, id, label, description: draft.description.trim() || '我的本地主题', custom: true, background })
+    setSaveError('')
+    try {
+      await onSave({ ...draft, id, label, description: draft.description.trim() || '我的本地主题', custom: true, background }, backgroundFile)
+    } catch {
+      setSaveError('背景图片保存失败，请检查本机可用存储空间或浏览器存储权限。')
+    }
+  }
+
+  function cancelEditing() {
+    applyTheme(baseTheme)
+    onCancel()
   }
 
   return (
@@ -138,7 +147,7 @@ export function ThemeEditorView({ baseTheme, onSave, onCancel, onDelete }: Theme
         </div>
         <div className="theme-editor-header-actions">
           <Button variant="outline" icon={<RefreshIcon />} onClick={resetDraft}>重置</Button>
-          <Button variant="text" icon={<CloseIcon />} onClick={onCancel}>返回设置</Button>
+          <Button variant="text" icon={<CloseIcon />} onClick={cancelEditing}>返回设置</Button>
         </div>
       </header>
 
@@ -166,7 +175,7 @@ export function ThemeEditorView({ baseTheme, onSave, onCancel, onDelete }: Theme
               <div className="theme-background-preview" style={{ backgroundImage: background.image ? `url("${background.image}")` : undefined, backgroundColor: draft.tokens.canvas }}>
                 {!background.image && <><ImageAddIcon /><span>尚未添加本地图片</span></>}
               </div>
-              <div className="theme-background-actions"><Button variant="outline" icon={<UploadIcon />} onClick={() => fileInputRef.current?.click()}>选择本地图片</Button>{background.image && <Button variant="text" theme="danger" icon={<CloseIcon />} onClick={() => updateBackground({ image: null })}>移除</Button>}<small>{imageError || '支持 JPG、PNG、WebP，单张不超过 4 MB。'}</small></div>
+              <div className="theme-background-actions"><Button variant="outline" icon={<UploadIcon />} onClick={() => fileInputRef.current?.click()}>选择本地图片</Button>{background.image && <Button variant="text" theme="danger" icon={<CloseIcon />} onClick={() => { setBackgroundFile(null); updateBackground({ image: null, imageKey: null }) }}>移除</Button>}<small>{imageError || (backgroundFile instanceof File ? `${backgroundFile.name} · ${(backgroundFile.size / 1024 / 1024).toFixed(1)} MB` : '支持本地图片，不设置文件大小限制，也不会上传网络。')}</small></div>
             </div>
             <div className="theme-range-grid">
               <label><span>图片存在感 <strong>{Math.round(background.opacity * 100)}%</strong></span><input type="range" min="0" max="0.45" step="0.01" value={background.opacity} onChange={(event) => updateBackground({ opacity: Number(event.target.value) })} /></label>
@@ -174,7 +183,8 @@ export function ThemeEditorView({ baseTheme, onSave, onCancel, onDelete }: Theme
             </div>
           </Card>
 
-          <div className="theme-editor-footer"><span>主题会保存到浏览器本地存储，不会上传图片。</span><div><Button variant="text" onClick={onCancel}>取消</Button><Button theme="primary" icon={<SaveIcon />} onClick={saveDraft}>保存并应用</Button></div></div>
+          {saveError && <div className="theme-save-error">{saveError}</div>}
+          <div className="theme-editor-footer"><span>图片保存在本机 IndexedDB，不设应用限制，仅受本机可用空间影响。</span><div><Button variant="text" onClick={cancelEditing}>取消</Button><Button theme="primary" icon={<SaveIcon />} onClick={() => void saveDraft()}>保存并应用</Button></div></div>
           {draft.custom && <Button className="theme-delete-button" variant="text" theme="danger" onClick={() => onDelete(draft.id)}>删除当前自定义主题</Button>}
         </div>
 

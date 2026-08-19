@@ -17,6 +17,7 @@ import { ChatView } from './features/chat/ChatView'
 import { LearningModuleView } from './features/learning/LearningModuleView'
 import { ResourceLibraryView } from './features/resources/ResourceLibraryView'
 import { ThemeEditorView } from './features/theme-editor/ThemeEditorView'
+import { deleteThemeBackground, hydrateThemeBackground, saveThemeBackground } from './themes/themeBackgroundStore'
 import { applyTheme, deleteCustomTheme, getAvailableThemes, getStoredTheme, saveCustomTheme, saveTheme } from './themes/themeManager'
 import { defaultThemeId, themePresets } from './themes/themePresets'
 import type { ThemeId, ThemePreset } from './themes/themeTypes'
@@ -57,11 +58,17 @@ function App() {
   )
 
   useEffect(() => {
-    const storedTheme = getStoredTheme()
-    const availableThemes = getAvailableThemes()
-    setThemes(availableThemes)
-    setThemeId(storedTheme)
-    applyTheme(availableThemes.find((theme) => theme.id === storedTheme) ?? themePresets[defaultThemeId])
+    let active = true
+    const loadThemes = async () => {
+      const storedTheme = getStoredTheme()
+      const availableThemes = await Promise.all(getAvailableThemes().map(hydrateThemeBackground))
+      if (!active) return
+      setThemes(availableThemes)
+      setThemeId(storedTheme)
+      applyTheme(availableThemes.find((theme) => theme.id === storedTheme) ?? themePresets[defaultThemeId])
+    }
+    void loadThemes()
+    return () => { active = false }
   }, [])
 
   useEffect(() => {
@@ -73,25 +80,50 @@ function App() {
     return () => compactLayout.removeEventListener('change', syncSidebar)
   }, [])
 
-  function selectTheme(nextThemeId: ThemeId) {
-    const nextTheme = themes.find((theme) => theme.id === nextThemeId) ?? themePresets[defaultThemeId]
+  async function selectTheme(nextThemeId: ThemeId) {
+    const configuredTheme = themes.find((theme) => theme.id === nextThemeId) ?? themePresets[defaultThemeId]
+    const nextTheme = await hydrateThemeBackground(configuredTheme)
+    setThemes((current) => current.map((theme) => theme.id === nextTheme.id ? nextTheme : theme))
     setThemeId(nextThemeId)
     applyTheme(nextTheme)
     saveTheme(nextThemeId)
   }
 
-  function saveEditedTheme(theme: ThemePreset) {
-    saveCustomTheme(theme)
-    const availableThemes = getAvailableThemes()
+  async function saveEditedTheme(theme: ThemePreset, backgroundFile: File | null | undefined) {
+    let imageKey = theme.background?.imageKey ?? null
+    let runtimeImage = theme.background?.image ?? null
+
+    if (backgroundFile instanceof File) {
+      await saveThemeBackground(theme.id, backgroundFile)
+      imageKey = theme.id
+      runtimeImage = URL.createObjectURL(backgroundFile)
+    } else if (backgroundFile === null) {
+      await deleteThemeBackground(theme.id)
+      imageKey = null
+      runtimeImage = null
+    }
+
+    const storedTheme: ThemePreset = {
+      ...theme,
+      background: theme.background ? { ...theme.background, image: null, imageKey } : undefined,
+    }
+    const runtimeTheme: ThemePreset = {
+      ...storedTheme,
+      background: storedTheme.background ? { ...storedTheme.background, image: runtimeImage } : undefined,
+    }
+
+    saveCustomTheme(storedTheme)
+    const availableThemes = await Promise.all(getAvailableThemes().map(hydrateThemeBackground))
     setThemes(availableThemes)
-    setThemeId(theme.id)
-    applyTheme(theme)
-    saveTheme(theme.id)
+    setThemeId(runtimeTheme.id)
+    applyTheme(runtimeTheme)
+    saveTheme(runtimeTheme.id)
   }
 
-  function deleteEditedTheme(themeIdToDelete: ThemeId) {
+  async function deleteEditedTheme(themeIdToDelete: ThemeId) {
+    await deleteThemeBackground(themeIdToDelete)
     deleteCustomTheme(themeIdToDelete)
-    const availableThemes = getAvailableThemes().filter((theme) => theme.id !== themeIdToDelete)
+    const availableThemes = await Promise.all(getAvailableThemes().filter((theme) => theme.id !== themeIdToDelete).map(hydrateThemeBackground))
     const fallback = availableThemes.find((theme) => theme.id === themeId) ?? themePresets[defaultThemeId]
     setThemes(availableThemes)
     setThemeId(fallback.id)
