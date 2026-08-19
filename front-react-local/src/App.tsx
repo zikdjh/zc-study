@@ -16,9 +16,10 @@ import {
 import { ChatView } from './features/chat/ChatView'
 import { LearningModuleView } from './features/learning/LearningModuleView'
 import { ResourceLibraryView } from './features/resources/ResourceLibraryView'
-import { applyTheme, getStoredTheme, saveTheme } from './themes/themeManager'
+import { ThemeEditorView } from './features/theme-editor/ThemeEditorView'
+import { applyTheme, deleteCustomTheme, getAvailableThemes, getStoredTheme, saveCustomTheme, saveTheme } from './themes/themeManager'
 import { defaultThemeId, themePresets } from './themes/themePresets'
-import type { ThemeId } from './themes/themeTypes'
+import type { ThemeId, ThemePreset } from './themes/themeTypes'
 import './App.css'
 
 const ServiceConfigView = lazy(async () => {
@@ -26,7 +27,7 @@ const ServiceConfigView = lazy(async () => {
   return { default: module.ServiceConfigView }
 })
 
-type ViewKey = 'chat' | 'learning' | 'resources' | 'services' | 'settings'
+type ViewKey = 'chat' | 'learning' | 'resources' | 'services' | 'settings' | 'theme-editor'
 
 type NavigationItem = {
   value: ViewKey
@@ -40,14 +41,16 @@ const navigation: NavigationItem[] = [
   { value: 'resources', label: '资源库', icon: <FolderOpenIcon /> },
   { value: 'services', label: '服务配置', icon: <ServerIcon /> },
   { value: 'settings', label: '偏好设置', icon: <SettingIcon /> },
+  { value: 'theme-editor', label: '主题编辑', icon: <PaletteIcon /> },
 ]
 
 function App() {
   const [activeView, setActiveView] = useState<ViewKey>('chat')
   const [collapsed, setCollapsed] = useState(() => window.innerWidth <= 1100)
+  const [themes, setThemes] = useState<ThemePreset[]>(() => getAvailableThemes())
   const [themeId, setThemeId] = useState<ThemeId>(defaultThemeId)
 
-  const currentTheme = themePresets[themeId]
+  const currentTheme = themes.find((theme) => theme.id === themeId) ?? themePresets[defaultThemeId]
   const activeItem = useMemo(
     () => navigation.find((item) => item.value === activeView) ?? navigation[0],
     [activeView],
@@ -55,8 +58,10 @@ function App() {
 
   useEffect(() => {
     const storedTheme = getStoredTheme()
+    const availableThemes = getAvailableThemes()
+    setThemes(availableThemes)
     setThemeId(storedTheme)
-    applyTheme(themePresets[storedTheme])
+    applyTheme(availableThemes.find((theme) => theme.id === storedTheme) ?? themePresets[defaultThemeId])
   }, [])
 
   useEffect(() => {
@@ -69,9 +74,30 @@ function App() {
   }, [])
 
   function selectTheme(nextThemeId: ThemeId) {
+    const nextTheme = themes.find((theme) => theme.id === nextThemeId) ?? themePresets[defaultThemeId]
     setThemeId(nextThemeId)
-    applyTheme(themePresets[nextThemeId])
+    applyTheme(nextTheme)
     saveTheme(nextThemeId)
+  }
+
+  function saveEditedTheme(theme: ThemePreset) {
+    saveCustomTheme(theme)
+    const availableThemes = getAvailableThemes()
+    setThemes(availableThemes)
+    setThemeId(theme.id)
+    applyTheme(theme)
+    saveTheme(theme.id)
+  }
+
+  function deleteEditedTheme(themeIdToDelete: ThemeId) {
+    deleteCustomTheme(themeIdToDelete)
+    const availableThemes = getAvailableThemes().filter((theme) => theme.id !== themeIdToDelete)
+    const fallback = availableThemes.find((theme) => theme.id === themeId) ?? themePresets[defaultThemeId]
+    setThemes(availableThemes)
+    setThemeId(fallback.id)
+    applyTheme(fallback)
+    saveTheme(fallback.id)
+    setActiveView('settings')
   }
 
   return (
@@ -156,7 +182,10 @@ function App() {
                   </Suspense>
                 )}
                 {activeView === 'settings' && (
-                  <SettingsView themeId={themeId} currentTheme={currentTheme} onSelectTheme={selectTheme} />
+                  <SettingsView themes={themes} themeId={themeId} currentTheme={currentTheme} onSelectTheme={selectTheme} onOpenEditor={() => setActiveView('theme-editor')} />
+                )}
+                {activeView === 'theme-editor' && (
+                  <ThemeEditorView baseTheme={currentTheme} onSave={saveEditedTheme} onCancel={() => setActiveView('settings')} onDelete={deleteEditedTheme} />
                 )}
               </main>
             </Layout.Content>
@@ -168,12 +197,14 @@ function App() {
 }
 
 type SettingsViewProps = {
+  themes: ThemePreset[]
   themeId: ThemeId
-  currentTheme: (typeof themePresets)[ThemeId]
+  currentTheme: ThemePreset
   onSelectTheme: (themeId: ThemeId) => void
+  onOpenEditor: () => void
 }
 
-function SettingsView({ themeId, currentTheme, onSelectTheme }: SettingsViewProps) {
+function SettingsView({ themes, themeId, currentTheme, onSelectTheme, onOpenEditor }: SettingsViewProps) {
   return (
     <section className="settings-view">
       <div className="page-intro compact-intro">
@@ -189,10 +220,10 @@ function SettingsView({ themeId, currentTheme, onSelectTheme }: SettingsViewProp
             <span className="eyebrow">APPEARANCE</span>
             <h2>界面主题</h2>
           </div>
-          <PaletteIcon className="heading-icon" />
+          <Button variant="text" icon={<PaletteIcon />} onClick={onOpenEditor}>打开主题编辑器</Button>
         </div>
         <div className="theme-grid">
-          {Object.values(themePresets).map((theme) => (
+          {themes.map((theme) => (
             <button
               className={`theme-option ${theme.id === themeId ? 'is-selected' : ''}`}
               key={theme.id}

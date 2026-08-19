@@ -1,6 +1,6 @@
-import type { ThemeId, ThemePreset } from './themeTypes'
+import type { BuiltInThemeId, ThemePreset } from './themeTypes'
 
-export const themePresets: Record<ThemeId, ThemePreset> = {
+export const themePresets: Record<BuiltInThemeId, ThemePreset> = {
   'research-light': {
     id: 'research-light',
     label: 'Research Light',
@@ -87,4 +87,4 @@ export const themePresets: Record<ThemeId, ThemePreset> = {
   },
 }
 
-export const defaultThemeId: ThemeId = 'research-light'
+export const defaultThemeId: BuiltInThemeId = 'research-light'
