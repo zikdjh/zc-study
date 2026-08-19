@@ -6,6 +6,7 @@ Local 版主前端，使用 React 19、TypeScript、Vite、TDesign React 和 Val
 
 - 通用聊天：与学习画像相互独立的普通对话工作区。
 - 学习任务：多画像、分类搜索、切换、重命名、归档及独立学习对话。
+- 资源库：统一管理 Agent 生成和本地导入的文档、图片、视频，支持搜索、筛选、收藏、归档和详情预览。
 - 服务配置：大语言、图像、视频、向量模型和固定搜索供应商配置原型。
 - 偏好设置：四套主题，通过 TDesign Token 和 `--app-*` 变量切换。
 
@@ -29,6 +30,7 @@ src/
 ├─ api/                     # Axios 客户端和统一响应类型
 ├─ features/chat/           # 通用聊天
 ├─ features/learning/       # 学习画像工作区
+├─ features/resources/      # 文档、图片、视频资源库
 ├─ features/service-config/ # 模型与搜索配置
 └─ themes/                  # 主题定义与管理
 ```

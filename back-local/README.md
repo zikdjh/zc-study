@@ -11,12 +11,12 @@ Local 版 FastAPI 后端的基础骨架。当前提交冻结了学习画像模�
 - `LearningConversation` / `ConversationMessage`：每个画像独立的学习对话和消息序列。
 - `ProfileSignal` / `ProfileSnapshot`：从自然对话抽取的画像信号，以及每次变更后的版本快照。
 - `LearningPath` / `LearningPathNode`：画像专属学习路径和节点。
-- `KnowledgeResource` / `ProfileResourceLink`：本地资源元数据及画像关联。
+- `KnowledgeResource` / `ProfileResourceLink`：文档、图片、视频资源元数据及画像关联；支持生成/导入来源、收藏和归档。
 - `TutorSession` / `AssessmentReport`：辅导上下文和学习评估结果。
 
 ## 持久化约定
 
-SQLite 是业务事实的唯一来源；JSON 维度使用 TEXT 序列化，向量写入 Zvec，派生结果写入 DiskCache。实体模型在 `app/infrastructure/persistence/models/`，纯领域对象在 `app/domain/entities/`，基线迁移在 `app/infrastructure/persistence/migrations/0001_learning_entities.sql`。
+SQLite 是业务事实的唯一来源；JSON 维度使用 TEXT 序列化，向量写入 Zvec，派生结果写入 DiskCache。实体模型在 `app/infrastructure/persistence/models/`，纯领域对象在 `app/domain/entities/`，迁移位于 `app/infrastructure/persistence/migrations/`，其中 `0002_resource_library.sql` 扩展资源库字段。
 
 依赖安装后可使用 `uv run python -m compileall -q app` 做语法检查。
 
