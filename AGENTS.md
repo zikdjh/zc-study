@@ -2,7 +2,7 @@
 
 ## Project Structure & Module Organization
 
-This repository contains the Spring Boot Web backend, an independent FastAPI Local backend, and four frontend variants. Web backend source is under `back/src/main/java`; Local backend source is under `back-local/app`, with SQLite migrations in `back-local/app/infrastructure/persistence/migrations`. The active Local UI is `front-react-local` (React, Vite, TDesign); `front-nuxt-local` is retained but not the current Local delivery target. Project notes live in `docs/`; frontend assets live in `public/` or `src/assets/`.
+This repository contains the Spring Boot Web backend, an independent FastAPI Local backend, and four frontend variants. Web backend source is under `back/src/main/java`; Local backend source is under `back-local/app`, with SQLite migrations in `back-local/app/infrastructure/persistence/migrations`. The active Local UI is `front-react-local` (React, Vite, TDesign); its resource library is under `src/features/resources/` and manages generated/imported documents, images, and videos. `front-nuxt-local` is retained but not the current Local delivery target. Project notes live in `docs/`; frontend assets live in `public/` or `src/assets/`.
 
 Local backend code follows `domain` → `application` → `infrastructure` → `api` boundaries. Keep AgentScope workflows in `back-local/app/agents`; agents must use application ports instead of opening SQLite, Zvec, DiskCache, or files directly.
 

@@ -11,9 +11,11 @@ import {
   RocketIcon,
   ServerIcon,
   SettingIcon,
+  FolderOpenIcon,
 } from 'tdesign-icons-react'
 import { ChatView } from './features/chat/ChatView'
 import { LearningModuleView } from './features/learning/LearningModuleView'
+import { ResourceLibraryView } from './features/resources/ResourceLibraryView'
 import { applyTheme, getStoredTheme, saveTheme } from './themes/themeManager'
 import { defaultThemeId, themePresets } from './themes/themePresets'
 import type { ThemeId } from './themes/themeTypes'
@@ -24,7 +26,7 @@ const ServiceConfigView = lazy(async () => {
   return { default: module.ServiceConfigView }
 })
 
-type ViewKey = 'chat' | 'learning' | 'services' | 'settings'
+type ViewKey = 'chat' | 'learning' | 'resources' | 'services' | 'settings'
 
 type NavigationItem = {
   value: ViewKey
@@ -35,6 +37,7 @@ type NavigationItem = {
 const navigation: NavigationItem[] = [
   { value: 'chat', label: '通用聊天', icon: <ChatIcon /> },
   { value: 'learning', label: '学习任务', icon: <BookOpenIcon /> },
+  { value: 'resources', label: '资源库', icon: <FolderOpenIcon /> },
   { value: 'services', label: '服务配置', icon: <ServerIcon /> },
   { value: 'settings', label: '偏好设置', icon: <SettingIcon /> },
 ]
@@ -146,6 +149,7 @@ function App() {
               <main className={`content-frame ${activeView === 'chat' ? 'chat-content-frame' : ''}`}>
                 {activeView === 'chat' && <ChatView />}
                 {activeView === 'learning' && <LearningModuleView />}
+                {activeView === 'resources' && <ResourceLibraryView />}
                 {activeView === 'services' && (
                   <Suspense fallback={<div className="view-loading">正在加载服务配置...</div>}>
                     <ServiceConfigView />

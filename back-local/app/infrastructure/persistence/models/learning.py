@@ -178,15 +178,25 @@ class KnowledgeResourceModel(Base, TimestampMixin):
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
     resource_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    origin: Mapped[str] = mapped_column(String(24), nullable=False, default="GENERATED")
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="ACTIVE")
     title: Mapped[str] = mapped_column(String(240), nullable=False)
     summary: Mapped[str | None] = mapped_column(Text)
     content: Mapped[str | None] = mapped_column(Text)
     relative_path: Mapped[str | None] = mapped_column(String(1024))
+    thumbnail_path: Mapped[str | None] = mapped_column(String(1024))
+    folder: Mapped[str | None] = mapped_column(String(160))
+    tags: Mapped[list[str]] = mapped_column(JsonText, nullable=False, default=list)
     sha256: Mapped[str | None] = mapped_column(String(64))
     mime_type: Mapped[str | None] = mapped_column(String(120))
     size_bytes: Mapped[int | None] = mapped_column(Integer)
+    page_count: Mapped[int | None] = mapped_column(Integer)
+    duration_seconds: Mapped[int | None] = mapped_column(Integer)
+    is_favorite: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     source_agent: Mapped[str | None] = mapped_column(String(80))
     resource_metadata: Mapped[dict[str, Any]] = mapped_column("metadata", JsonText, nullable=False, default=dict)
+    generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     profiles: Mapped[list[ProfileResourceLinkModel]] = relationship(
         back_populates="resource", cascade="all, delete-orphan"

@@ -122,15 +122,25 @@ class LearningPathNode:
 class KnowledgeResource:
     id: UUID = field(default_factory=uuid4)
     resource_type: str = "DOCUMENT"
+    origin: str = "GENERATED"
+    status: str = "ACTIVE"
     title: str = ""
     summary: str | None = None
     content: str | None = None
     relative_path: str | None = None
+    thumbnail_path: str | None = None
+    folder: str | None = None
+    tags: list[str] = field(default_factory=list)
     sha256: str | None = None
     mime_type: str | None = None
     size_bytes: int | None = None
+    page_count: int | None = None
+    duration_seconds: int | None = None
+    is_favorite: bool = False
     source_agent: str | None = None
     metadata: dict[str, Any] = field(default_factory=dict)
+    generated_at: datetime | None = None
+    archived_at: datetime | None = None
     created_at: datetime = field(default_factory=utcnow)
     updated_at: datetime = field(default_factory=utcnow)
 
