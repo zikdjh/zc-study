@@ -25,6 +25,7 @@ export type ThemeTokens = {
 
 export type ThemeBackground = {
   image: string | null
+  imageKey?: string | null
   opacity: number
   blur: number
   position: string
