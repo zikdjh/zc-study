@@ -1,0 +1,16 @@
+:root {
+  --app-brand: #2f6bff;
+  --app-brand-strong: #1d4ed8;
+  --app-canvas: #f4f7fb;
+  --app-surface: #ffffff;
+  --app-surface-muted: #eef3fa;
+  --app-text: #172033;
+  --app-text-muted: #667085;
+  --app-border: #dce3ef;
+  --app-sidebar: #101a2b;
+  --app-sidebar-text: #d8e2f2;
+  --app-success: #1a9a71;
+  --app-warning: #c98716;
+  --app-danger: #d94d5c;
+  --app-shadow: 0 14px 34px rgba(31, 55, 93, 0.08);
+}

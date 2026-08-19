@@ -1,32 +1,36 @@
-# React + TypeScript + Vite
+# Agent Lab Local Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Local 版主前端，使用 React 19、TypeScript、Vite、TDesign React 和 Valtio。界面面向常见桌面与横向平板，不提供手机端专用布局，也不展示头像或账户资料。
 
-Currently, two official plugins are available:
+## 当前模块
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- 通用聊天：与学习画像相互独立的普通对话工作区。
+- 学习任务：多画像、分类搜索、切换、重命名、归档及独立学习对话。
+- 服务配置：大语言、图像、视频、向量模型和固定搜索供应商配置原型。
+- 偏好设置：四套主题，通过 TDesign Token 和 `--app-*` 变量切换。
 
-## React Compiler
+当前页面状态主要保存在 React 内存或 localStorage，画像、分类和服务配置尚未接入 Local FastAPI 持久化。
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## 开发命令
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```powershell
+npm install
+npm run dev -- --host 127.0.0.1 --port 3001
+npm run build
+npm run lint
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+当前联调约定使用 `http://127.0.0.1:3001`；端口由启动参数指定，`vite.config.ts` 未硬编码前端端口。该配置将 `/api` 代理到 `http://127.0.0.1:8000`，也可通过 `VITE_API_BASE_URL` 覆盖 API 地址。
+
+## 目录
+
+```text
+src/
+├─ api/                     # Axios 客户端和统一响应类型
+├─ features/chat/           # 通用聊天
+├─ features/learning/       # 学习画像工作区
+├─ features/service-config/ # 模型与搜索配置
+└─ themes/                  # 主题定义与管理
+```
+
+新增界面应沿用现有 TDesign 组件和主题变量，避免引入账户中心、管理员入口或手机端交互分支。
