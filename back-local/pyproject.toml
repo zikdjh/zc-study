@@ -1,0 +1,27 @@
+[project]
+name = "agent-study-back-local"
+version = "0.1.0"
+description = "Local FastAPI backend for the Agent Study learning workspace"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.116,<1.0",
+    "uvicorn[standard]>=0.35,<1.0",
+    "sqlalchemy>=2.0.43,<3.0",
+    "pydantic-settings>=2.10,<3.0",
+    "diskcache>=5.6,<6.0",
+    "agentscope>=1.0,<2.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4,<9.0",
+    "ruff>=0.12,<1.0",
+    "mypy>=1.17,<2.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
