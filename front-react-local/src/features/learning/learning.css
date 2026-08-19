@@ -1,0 +1,865 @@
+.learning-module {
+  display: grid;
+  gap: 18px;
+}
+
+.learning-module-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.learning-module-header h1 {
+  margin: 7px 0 6px;
+  color: var(--app-text);
+  font-size: 30px;
+  font-weight: 650;
+}
+
+.learning-module-header p {
+  max-width: 680px;
+  margin: 0;
+  color: var(--app-text-muted);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.learning-profile-selector {
+  overflow: hidden;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  box-shadow: var(--app-shadow);
+}
+
+.active-profile-selector {
+  display: flex;
+  min-height: 72px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 12px 16px;
+}
+
+.active-profile-leading,
+.active-profile-actions,
+.profile-name-editor,
+.profile-search-field {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.active-profile-leading {
+  flex: 1;
+  gap: 12px;
+}
+
+.active-profile-icon {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  place-items: center;
+  color: var(--app-brand);
+  background: color-mix(in srgb, var(--app-brand) 10%, var(--app-surface));
+  border-radius: 7px;
+}
+
+.active-profile-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.active-profile-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.active-profile-copy > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--app-text-muted);
+  font-size: 9px;
+}
+
+.active-profile-copy strong,
+.active-profile-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.active-profile-copy strong {
+  color: var(--app-text);
+  font-size: 14px;
+}
+
+.active-profile-copy small {
+  color: var(--app-text-muted);
+  font-size: 10px;
+}
+
+.active-profile-actions {
+  flex: 0 0 auto;
+  gap: 7px;
+}
+
+.active-profile-actions .t-icon.is-rotated {
+  transform: rotate(180deg);
+}
+
+.profile-name-editor {
+  width: min(480px, 100%);
+  gap: 6px;
+}
+
+.profile-name-editor .t-input {
+  min-width: 220px;
+  flex: 1;
+}
+
+.profile-picker-panel {
+  display: grid;
+  grid-template-columns: 156px minmax(0, 1fr);
+  min-height: 286px;
+  border-top: 1px solid var(--app-border);
+}
+
+.profile-category-list {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 13px 10px;
+  background: var(--app-surface-muted);
+  border-right: 1px solid var(--app-border);
+}
+
+.profile-category-heading {
+  padding: 3px 9px 8px;
+  color: var(--app-text-muted);
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.profile-category-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+}
+
+.profile-category-heading-row .t-button {
+  color: var(--app-text-muted);
+}
+
+.profile-category-list button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 9px;
+  color: var(--app-text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 10px;
+}
+
+.profile-category-list button:hover,
+.profile-category-list button.is-active {
+  color: var(--app-text);
+  background: var(--app-surface);
+}
+
+.profile-category-list button.is-active {
+  color: var(--app-brand);
+  border-color: var(--app-border);
+}
+
+.profile-category-list small {
+  display: grid;
+  min-width: 20px;
+  height: 20px;
+  place-items: center;
+  background: var(--app-surface-muted);
+  border-radius: 4px;
+  font-size: 9px;
+}
+
+.category-manager {
+  display: grid;
+  gap: 7px;
+  margin: 7px 2px 2px;
+  padding: 9px;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 6px;
+}
+
+.category-manager-title {
+  color: var(--app-text-muted);
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.category-manager-form {
+  display: flex;
+  gap: 4px;
+}
+
+.category-manager-form .t-input {
+  min-width: 0;
+  flex: 1;
+}
+
+.category-manager-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  color: var(--app-text);
+  font-size: 9px;
+}
+
+.category-manager-item > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.category-manager-item > span:last-child {
+  display: flex;
+  flex: 0 0 auto;
+}
+
+.profile-picker-main {
+  min-width: 0;
+  padding: 14px;
+}
+
+.profile-picker-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.profile-picker-toolbar > span {
+  flex: 0 0 auto;
+  color: var(--app-text-muted);
+  font-size: 9px;
+}
+
+.profile-search-field {
+  width: min(430px, 100%);
+  gap: 8px;
+}
+
+.profile-search-field > svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  color: var(--app-text-muted);
+}
+
+.profile-search-field .t-input {
+  flex: 1;
+}
+
+.profile-picker-results {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.profile-picker-results > div {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  padding: 10px;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 7px;
+}
+
+.profile-picker-results > div:hover,
+.profile-picker-results > div.is-active {
+  border-color: var(--app-brand);
+}
+
+.profile-picker-results > div.is-active {
+  background: color-mix(in srgb, var(--app-brand) 6%, var(--app-surface));
+}
+
+.profile-result-main {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 32px minmax(0, 1fr) 16px;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  color: var(--app-text);
+  text-align: left;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.profile-result-main > svg {
+  width: 14px;
+  height: 14px;
+  color: var(--app-text-muted);
+  transform: rotate(-90deg);
+}
+
+.profile-result-icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  color: var(--app-brand);
+  background: var(--app-surface-muted);
+  border-radius: 6px;
+}
+
+.profile-result-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.profile-result-copy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.profile-result-copy > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.profile-result-copy em {
+  color: var(--app-brand);
+  font-size: 8px;
+  font-style: normal;
+}
+
+.profile-result-copy strong,
+.profile-result-copy small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-result-copy strong {
+  font-size: 11px;
+}
+
+.profile-result-copy small {
+  color: var(--app-text-muted);
+  font-size: 9px;
+}
+
+.profile-archive-control {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  color: var(--app-text-muted);
+  font-size: 9px;
+}
+
+.profile-archive-control select {
+  min-width: 0;
+  max-width: 150px;
+  padding: 3px 22px 3px 6px;
+  color: var(--app-text);
+  background: var(--app-surface-muted);
+  border: 1px solid var(--app-border);
+  border-radius: 4px;
+  font: inherit;
+}
+
+.empty-profile-results {
+  display: flex;
+  min-height: 180px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--app-text-muted);
+  text-align: center;
+}
+
+.empty-profile-results svg {
+  width: 24px;
+  height: 24px;
+  margin-bottom: 10px;
+}
+
+.empty-profile-results strong {
+  color: var(--app-text);
+  font-size: 11px;
+}
+
+.empty-profile-results span {
+  margin-top: 4px;
+  font-size: 9px;
+}
+
+.learning-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  padding: 5px;
+  background: var(--app-surface-muted);
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+}
+
+.learning-tabs button {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--app-text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.learning-tabs button:hover {
+  color: var(--app-text);
+}
+
+.learning-tabs button.is-active {
+  color: var(--app-brand);
+  background: var(--app-surface);
+  border-color: var(--app-border);
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--app-text) 7%, transparent);
+}
+
+.learning-tabs svg {
+  width: 17px;
+  height: 17px;
+}
+
+.learning-overview {
+  display: grid;
+  gap: 0;
+}
+
+.learning-content-grid {
+  grid-template-columns: minmax(0, 1.2fr) minmax(280px, 0.8fr);
+}
+
+.learning-quick-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.learning-action {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 34px minmax(0, 1fr) 18px;
+  align-items: center;
+  gap: 11px;
+  padding: 11px;
+  color: var(--app-text);
+  text-align: left;
+  background: var(--app-surface-muted);
+  border: 1px solid transparent;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.learning-action:hover {
+  border-color: var(--app-brand);
+}
+
+.learning-action-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  color: var(--app-brand);
+  background: var(--app-surface);
+  border-radius: 6px;
+}
+
+.learning-action-icon svg,
+.learning-action > svg {
+  width: 16px;
+  height: 16px;
+}
+
+.learning-action > span:nth-child(2) {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.learning-action strong,
+.learning-action small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.learning-action strong {
+  font-size: 12px;
+}
+
+.learning-action small,
+.learning-action > svg {
+  color: var(--app-text-muted);
+  font-size: 10px;
+}
+
+.learning-placeholder {
+  display: flex;
+  min-height: 450px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 64px;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  box-shadow: var(--app-shadow);
+}
+
+.learning-placeholder > .t-tag:first-child {
+  margin-bottom: 18px;
+}
+
+.learning-placeholder h2 {
+  margin: 8px 0;
+  color: var(--app-text);
+  font-size: 28px;
+}
+
+.learning-placeholder p {
+  max-width: 600px;
+  margin: 0 0 22px;
+  color: var(--app-text-muted);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.profile-chat-layout {
+  display: grid;
+  height: min(650px, calc(100svh - 252px));
+  min-height: 540px;
+  grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.7fr);
+  overflow: hidden;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  box-shadow: var(--app-shadow);
+}
+
+.empty-profile-activity {
+  display: flex;
+  min-height: 190px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 8px;
+  color: var(--app-text-muted);
+}
+
+.empty-profile-activity strong {
+  color: var(--app-text);
+  font-size: 13px;
+}
+
+.empty-profile-activity span {
+  margin-bottom: 6px;
+  font-size: 11px;
+}
+
+.profile-conversation {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  border-right: 1px solid var(--app-border);
+}
+
+.profile-chat-header,
+.profile-summary-heading,
+.profile-composer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.profile-chat-header {
+  min-height: 88px;
+  padding: 15px 20px;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.profile-chat-header h2,
+.profile-summary-heading h2 {
+  margin: 5px 0 0;
+  color: var(--app-text);
+  font-size: 16px;
+}
+
+.profile-chat-header p {
+  margin: 3px 0 0;
+  color: var(--app-text-muted);
+  font-size: 10px;
+}
+
+.profile-message-scroll {
+  min-height: 0;
+  overflow-y: auto;
+  background: color-mix(in srgb, var(--app-canvas) 44%, var(--app-surface));
+}
+
+.profile-message-list {
+  display: grid;
+  gap: 2px;
+  padding: 20px;
+}
+
+.profile-message {
+  display: flex;
+  gap: 11px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--app-border);
+}
+
+.profile-message.user {
+  padding-left: 45px;
+}
+
+.profile-agent-mark {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  place-items: center;
+  color: #ffffff;
+  background: var(--app-brand);
+  border-radius: 7px;
+}
+
+.profile-agent-mark svg {
+  width: 17px;
+  height: 17px;
+}
+
+.profile-message > div {
+  min-width: 0;
+}
+
+.profile-message strong {
+  color: var(--app-text);
+  font-size: 11px;
+}
+
+.profile-message p {
+  margin: 6px 0 0;
+  color: var(--app-text);
+  font-size: 12px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.profile-composer-shell {
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--app-border);
+}
+
+.profile-suggestions {
+  display: flex;
+  gap: 7px;
+  margin-bottom: 9px;
+  overflow-x: auto;
+}
+
+.profile-suggestions button {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  color: var(--app-brand);
+  background: color-mix(in srgb, var(--app-brand) 8%, var(--app-surface));
+  border: 1px solid color-mix(in srgb, var(--app-brand) 24%, var(--app-border));
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 10px;
+}
+
+.profile-suggestions button:hover {
+  background: color-mix(in srgb, var(--app-brand) 14%, var(--app-surface));
+}
+
+.profile-composer .t-textarea__inner {
+  color: var(--app-text);
+  background: var(--app-surface-muted);
+  border-color: var(--app-border);
+  border-radius: 7px;
+  font-size: 12px;
+  resize: none;
+}
+
+.profile-composer-actions {
+  margin-top: 8px;
+}
+
+.profile-composer-actions > span {
+  color: var(--app-text-muted);
+  font-size: 9px;
+}
+
+.profile-summary {
+  min-width: 0;
+  padding: 19px;
+  overflow-y: auto;
+  background: var(--app-surface-muted);
+}
+
+.profile-signal-overview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 17px 0 18px;
+}
+
+.profile-signal-overview div {
+  display: grid;
+  gap: 2px;
+  padding: 10px;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 7px;
+}
+
+.profile-signal-overview strong {
+  color: var(--app-text);
+  font-size: 18px;
+}
+
+.profile-signal-overview span {
+  color: var(--app-text-muted);
+  font-size: 9px;
+}
+
+.profile-dimensions {
+  display: grid;
+  gap: 8px;
+}
+
+.profile-dimension {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 10px;
+  padding: 11px;
+  background: color-mix(in srgb, var(--app-surface) 65%, transparent);
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+
+.profile-dimension-status {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  color: var(--app-text-muted);
+  background: var(--app-surface-muted);
+  border-radius: 50%;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.profile-dimension-status > span {
+  width: 6px;
+  height: 6px;
+  background: var(--app-border);
+  border-radius: 50%;
+}
+
+.profile-dimension.is-complete .profile-dimension-status {
+  color: var(--app-success);
+  background: color-mix(in srgb, var(--app-success) 12%, var(--app-surface));
+}
+
+.profile-dimension-status svg {
+  width: 15px;
+  height: 15px;
+}
+
+.profile-dimension strong {
+  color: var(--app-text);
+  font-size: 11px;
+}
+
+.profile-dimension p {
+  display: -webkit-box;
+  margin: 3px 0 0;
+  overflow: hidden;
+  color: var(--app-text-muted);
+  font-size: 10px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.profile-evidence-list {
+  display: grid;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.profile-evidence-list p {
+  padding-left: 7px;
+  border-left: 2px solid color-mix(in srgb, var(--app-brand) 34%, var(--app-border));
+}
+
+.profile-boundary-note {
+  margin-top: 16px;
+  padding: 12px;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 7px;
+}
+
+.profile-boundary-note strong {
+  color: var(--app-text);
+  font-size: 11px;
+}
+
+.profile-boundary-note p {
+  margin: 5px 0 0;
+  color: var(--app-text-muted);
+  font-size: 9px;
+  line-height: 1.6;
+}
+
+@media (max-width: 1080px) {
+  .learning-content-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .profile-chat-layout {
+    grid-template-columns: minmax(0, 1.3fr) minmax(250px, 0.7fr);
+  }
+
+  .profile-picker-results {
+    grid-template-columns: 1fr;
+  }
+}

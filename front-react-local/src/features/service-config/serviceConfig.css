@@ -1,0 +1,556 @@
+.service-config-view {
+  display: grid;
+  gap: 18px;
+}
+
+.config-page-intro {
+  align-items: center;
+  margin-bottom: 2px;
+}
+
+.config-section-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px;
+  background: var(--app-surface-muted);
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+}
+
+.config-section-tabs button,
+.model-category-list button,
+.adapter-card {
+  color: var(--app-text);
+  cursor: pointer;
+}
+
+.config-section-tabs button {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 14px;
+  text-align: left;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+}
+
+.config-section-tabs button.is-active {
+  background: var(--app-surface);
+  border-color: var(--app-border);
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--app-text) 7%, transparent);
+}
+
+.config-section-tabs svg {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  color: var(--app-brand);
+}
+
+.config-section-tabs span,
+.model-category-list button > span:last-child {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.config-section-tabs strong,
+.model-category-list strong {
+  font-size: 13px;
+}
+
+.config-section-tabs small,
+.model-category-list small {
+  overflow: hidden;
+  color: var(--app-text-muted);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.model-config-layout {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 18px;
+}
+
+.model-category-list {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  padding: 8px;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  box-shadow: var(--app-shadow);
+}
+
+.model-category-list button {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 10px;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+}
+
+.model-category-list button:hover,
+.model-category-list button.is-active {
+  background: var(--app-surface-muted);
+}
+
+.model-category-list button.is-active {
+  color: var(--app-brand);
+}
+
+.category-icon {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  color: var(--app-brand);
+  background: color-mix(in srgb, var(--app-brand) 11%, var(--app-surface));
+  border-radius: 6px;
+}
+
+.category-icon svg {
+  width: 17px;
+  height: 17px;
+}
+
+.model-config-main {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: 14px;
+}
+
+.adapter-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 22px;
+}
+
+.adapter-summary h2,
+.search-toolbar-copy h2 {
+  margin: 5px 0 0;
+  color: var(--app-text);
+  font-size: 18px;
+}
+
+.adapter-rule {
+  display: flex;
+  max-width: 520px;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  color: var(--app-text-muted);
+  background: var(--app-surface-muted);
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.adapter-rule svg {
+  width: 17px;
+  height: 17px;
+  flex: 0 0 auto;
+  color: var(--app-brand);
+}
+
+.adapter-card-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.adapter-card {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 11px;
+  padding: 15px;
+  text-align: left;
+  background: var(--app-surface);
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  box-shadow: var(--app-shadow);
+}
+
+.adapter-card:hover,
+.adapter-card.is-selected {
+  border-color: var(--app-brand);
+}
+
+.adapter-card.is-selected {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--app-brand) 14%, transparent);
+}
+
+.adapter-code {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  color: var(--app-brand);
+  background: var(--app-surface-muted);
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.adapter-card-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 6px;
+}
+
+.adapter-title-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.adapter-title-row strong {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adapter-card-copy > small {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--app-text-muted);
+  font-size: 10px;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.adapter-meta {
+  overflow: hidden;
+  color: var(--app-text-muted);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adapter-card > svg {
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  color: var(--app-text-muted);
+}
+
+.adapter-contract-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.adapter-contract-row > span {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  padding: 10px;
+  background: var(--app-surface-muted);
+  border-radius: 5px;
+}
+
+.adapter-contract-row small {
+  color: var(--app-text-muted);
+  font-size: 9px;
+}
+
+.adapter-contract-row code {
+  overflow: hidden;
+  color: var(--app-text);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.config-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.config-form-grid label {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+}
+
+.config-form-grid label > span {
+  color: var(--app-text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.config-form-grid .full-span {
+  grid-column: 1 / -1;
+}
+
+.model-editor .t-input,
+.search-toolbar-card .t-input,
+.key-editor .t-input {
+  color: var(--app-text);
+  background: var(--app-surface);
+  border-color: var(--app-border);
+}
+
+.editor-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--app-border);
+}
+
+.editor-footer > span {
+  color: var(--app-text-muted);
+  font-size: 10px;
+}
+
+.model-editor .config-notice {
+  margin-top: 14px;
+}
+
+.search-config-section {
+  display: grid;
+  gap: 14px;
+}
+
+.search-toolbar-card {
+  display: grid;
+  grid-template-columns: minmax(240px, 1fr) minmax(380px, 0.9fr);
+  align-items: center;
+  gap: 22px;
+}
+
+.search-toolbar-copy p {
+  margin: 7px 0 0;
+  color: var(--app-text-muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.search-test-controls {
+  display: flex;
+  gap: 8px;
+}
+
+.search-test-controls .t-input {
+  min-width: 0;
+  flex: 1;
+}
+
+.config-notice {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  color: var(--app-text-muted);
+  background: color-mix(in srgb, var(--app-success) 9%, var(--app-surface));
+  border: 1px solid color-mix(in srgb, var(--app-success) 25%, var(--app-border));
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.config-notice svg {
+  flex: 0 0 auto;
+  color: var(--app-success);
+}
+
+.search-provider-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.search-provider-card {
+  min-width: 0;
+}
+
+.provider-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.provider-heading h3 {
+  margin: 4px 0 0;
+  color: var(--app-text);
+  font-size: 16px;
+}
+
+.provider-code {
+  color: var(--app-brand);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.provider-endpoint {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  margin: 14px 0 11px;
+  padding: 9px;
+  color: var(--app-text-muted);
+  background: var(--app-surface-muted);
+  border-radius: 5px;
+  font-size: 10px;
+}
+
+.provider-endpoint svg {
+  width: 13px;
+  height: 13px;
+  flex: 0 0 auto;
+}
+
+.provider-endpoint span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.provider-meta-row,
+.key-section-heading,
+.configured-key-row,
+.configured-key-row > span {
+  display: flex;
+  align-items: center;
+}
+
+.provider-meta-row {
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--app-text-muted);
+  font-size: 10px;
+}
+
+.provider-key-section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--app-border);
+}
+
+.key-section-heading {
+  justify-content: space-between;
+  margin-bottom: 9px;
+}
+
+.key-section-heading strong {
+  font-size: 11px;
+}
+
+.key-editor {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 10px;
+  padding: 9px;
+  background: var(--app-surface-muted);
+  border-radius: 6px;
+}
+
+.configured-key-list {
+  display: grid;
+  gap: 7px;
+}
+
+.configured-key-row {
+  min-width: 0;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--app-border);
+  border-radius: 5px;
+}
+
+.configured-key-row > span:first-child {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.configured-key-row > span:last-child {
+  flex: 0 0 auto;
+  gap: 3px;
+}
+
+.configured-key-row strong,
+.configured-key-row code {
+  overflow: hidden;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.configured-key-row code {
+  color: var(--app-text-muted);
+}
+
+.empty-key-state {
+  padding: 14px 8px;
+  color: var(--app-text-muted);
+  background: var(--app-surface-muted);
+  border-radius: 5px;
+  text-align: center;
+  font-size: 10px;
+}
+
+@media (max-width: 1120px) {
+  .adapter-card-grid,
+  .search-provider-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .search-toolbar-card {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 960px) {
+  .model-config-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .model-category-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .model-category-list button {
+    justify-content: center;
+  }
+
+  .model-category-list button > span:last-child {
+    display: none;
+  }
+
+  .adapter-summary {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
