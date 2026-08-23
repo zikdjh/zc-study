@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactElement, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react'
 import { Button, Card, Input, Progress, Tag } from 'tdesign-react'
 import {
   AddIcon,
@@ -23,6 +23,19 @@ import {
   LearningProfileChat,
 } from './LearningProfileChat'
 import { createLearningProfileSession, type LearningProfileSession } from './profileSession'
+import {
+  createLearningCategory,
+  createLearningProfile,
+  deleteLearningCategory,
+  getLearningConversation,
+  listLearningCategories,
+  listLearningProfiles,
+  renameLearningCategory,
+  sendLearningMessage,
+  toLearningSession,
+  updateLearningProfile,
+  type LearningProfile,
+} from '../../api/learningApi'
 import './learning.css'
 
 type LearningSection = 'conversation' | 'overview' | 'paths' | 'resources' | 'tutor'
@@ -110,6 +123,23 @@ const initialProfiles: LearningProfileWorkspace[] = [
   },
 ]
 
+function toWorkspaceProfile(profile: LearningProfile, fallbackCategoryId: string): LearningProfileWorkspace {
+  const stats = profile.stats ?? {}
+  return {
+    id: profile.id,
+    name: profile.name,
+    summary: profile.summary,
+    categoryId: profile.categoryId ?? fallbackCategoryId,
+    stats: {
+      paths: String(stats.pathCount ?? '00').padStart(2, '0'),
+      resources: String(stats.resourceCount ?? '00').padStart(2, '0'),
+      completion: `${stats.completionPercent ?? 0}%`,
+      focus: String(stats.focusDuration ?? '00h 00m'),
+    },
+    activities: [],
+  }
+}
+
 function createInitialSections() {
   return Object.fromEntries(initialProfiles.map((profile) => [profile.id, 'overview'])) as Record<string, LearningSection>
 }
@@ -134,6 +164,36 @@ export function LearningModuleView() {
   const [categoryManagerOpen, setCategoryManagerOpen] = useState(false)
   const [categoryDraft, setCategoryDraft] = useState('')
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null)
+  const [apiError, setApiError] = useState('')
+
+  useEffect(() => {
+    let active = true
+    async function loadWorkspace() {
+      try {
+        const [loadedCategories, loadedProfiles] = await Promise.all([
+          listLearningCategories(),
+          listLearningProfiles(),
+        ])
+        if (!active) return
+        const fallbackCategoryId = loadedCategories.find((category) => category.name === '自定义')?.id ?? loadedCategories[0]?.id ?? ''
+        const workspaceProfiles = loadedProfiles.map((profile) => toWorkspaceProfile(profile, fallbackCategoryId))
+        const sessions = Object.fromEntries(await Promise.all(loadedProfiles.map(async (profile) => {
+          const conversation = await getLearningConversation(profile.id)
+          return [profile.id, toLearningSession(conversation, profile.name)] as const
+        })))
+        setCategories(loadedCategories)
+        setProfiles(workspaceProfiles)
+        setSessionsByProfile(sessions)
+        setSectionsByProfile(Object.fromEntries(workspaceProfiles.map((profile) => [profile.id, 'overview'])) as Record<string, LearningSection>)
+        if (workspaceProfiles[0]) setActiveProfileId(workspaceProfiles[0].id)
+        setApiError('')
+      } catch {
+        if (active) setApiError('无法连接 Local 后端，当前学习数据尚未同步。')
+      }
+    }
+    void loadWorkspace()
+    return () => { active = false }
+  }, [])
 
   const activeProfile = profiles.find((profile) => profile.id === activeProfileId) ?? profiles[0]
   const activeSection = sectionsByProfile[activeProfile.id] ?? 'overview'
@@ -155,56 +215,76 @@ export function LearningModuleView() {
     setSessionsByProfile((current) => ({ ...current, [activeProfile.id]: session }))
   }
 
-  function createProfile() {
+  async function createProfile() {
     const sequence = profiles.length + 1
-    const profile: LearningProfileWorkspace = {
-      id: `learning-profile-${Date.now()}`,
-      name: `新学习画像 ${sequence}`,
-      summary: '通过独立对话逐步形成画像',
-      categoryId: 'custom',
-      stats: { paths: '00', resources: '00', completion: '0%', focus: '00h 00m' },
-      activities: [],
+    const categoryId = categories.find((category) => category.name === '自定义')?.id ?? categories[0]?.id ?? null
+    try {
+      const created = await createLearningProfile({ name: `新学习画像 ${sequence}`, summary: '通过独立对话逐步形成画像', categoryId })
+      const profile = toWorkspaceProfile(created, categoryId ?? '')
+      const conversation = await getLearningConversation(created.id)
+      setProfiles((current) => [...current, profile])
+      setSectionsByProfile((current) => ({ ...current, [profile.id]: 'conversation' }))
+      setSessionsByProfile((current) => ({ ...current, [profile.id]: toLearningSession(conversation, profile.name) }))
+      setActiveProfileId(profile.id)
+      setPickerOpen(false)
+      setNameDraft(profile.name)
+      setRenaming(true)
+      setApiError('')
+    } catch {
+      setApiError('创建学习画像失败，请确认 Local 后端正在运行。')
     }
-
-    setProfiles((current) => [...current, profile])
-    setSectionsByProfile((current) => ({ ...current, [profile.id]: 'conversation' }))
-    setSessionsByProfile((current) => ({
-      ...current,
-      [profile.id]: createLearningProfileSession(profile.name),
-    }))
-    setActiveProfileId(profile.id)
-    setPickerOpen(false)
-    setNameDraft(profile.name)
-    setRenaming(true)
   }
 
-  function addCategory() {
+  async function addCategory() {
     const name = categoryDraft.trim()
     if (!name || categories.some((category) => category.name.toLowerCase() === name.toLowerCase())) return
-    const category = { id: `custom-${Date.now()}`, name }
-    setCategories((current) => [...current, category])
-    setCategoryDraft('')
+    try {
+      const category = await createLearningCategory(name)
+      setCategories((current) => [...current, category])
+      setCategoryDraft('')
+      setApiError('')
+    } catch {
+      setApiError('创建画像分类失败，分类名称可能已经存在。')
+    }
   }
 
-  function saveCategoryName() {
+  async function saveCategoryName() {
     if (!editingCategoryId) return
     const name = categoryDraft.trim()
     if (!name || categories.some((category) => category.id !== editingCategoryId && category.name.toLowerCase() === name.toLowerCase())) return
-    setCategories((current) => current.map((category) => category.id === editingCategoryId ? { ...category, name } : category))
-    setEditingCategoryId(null)
-    setCategoryDraft('')
+    try {
+      const category = await renameLearningCategory(editingCategoryId, name)
+      setCategories((current) => current.map((item) => item.id === editingCategoryId ? category : item))
+      setEditingCategoryId(null)
+      setCategoryDraft('')
+      setApiError('')
+    } catch {
+      setApiError('重命名分类失败，内置分类不可修改。')
+    }
   }
 
-  function removeCategory(categoryId: string) {
+  async function removeCategory(categoryId: string) {
     const category = categories.find((item) => item.id === categoryId)
     if (!category || category.builtIn || profiles.some((profile) => profile.categoryId === categoryId)) return
-    setCategories((current) => current.filter((item) => item.id !== categoryId))
-    if (categoryFilter === categoryId) setCategoryFilter('ALL')
+    try {
+      await deleteLearningCategory(categoryId)
+      setCategories((current) => current.filter((item) => item.id !== categoryId))
+      if (categoryFilter === categoryId) setCategoryFilter('ALL')
+      setApiError('')
+    } catch {
+      setApiError('删除分类失败，请确认分类为空且不是内置分类。')
+    }
   }
 
-  function archiveProfile(profileId: string, categoryId: string) {
+  async function archiveProfile(profileId: string, categoryId: string) {
     if (!categories.some((category) => category.id === categoryId)) return
-    setProfiles((current) => current.map((profile) => profile.id === profileId ? { ...profile, categoryId } : profile))
+    try {
+      await updateLearningProfile(profileId, { categoryId })
+      setProfiles((current) => current.map((profile) => profile.id === profileId ? { ...profile, categoryId } : profile))
+      setApiError('')
+    } catch {
+      setApiError('画像归档失败。')
+    }
   }
 
   function switchProfile(profileId: string) {
@@ -220,11 +300,17 @@ export function LearningModuleView() {
     setPickerOpen(false)
   }
 
-  function saveProfileName() {
+  async function saveProfileName() {
     const nextName = nameDraft.trim()
     if (!nextName) return
 
     const previousName = activeProfile.name
+    try {
+      await updateLearningProfile(activeProfile.id, { name: nextName })
+    } catch {
+      setApiError('画像重命名失败。')
+      return
+    }
     setProfiles((current) => current.map((profile) => (
       profile.id === activeProfile.id ? { ...profile, name: nextName } : profile
     )))
@@ -243,6 +329,20 @@ export function LearningModuleView() {
       }
     })
     setRenaming(false)
+    setApiError('')
+  }
+
+  async function sendProfileMessage(content: string) {
+    try {
+      const exchange = await sendLearningMessage(activeProfile.id, content)
+      const session = toLearningSession(exchange, activeProfile.name)
+      setProfiles((current) => current.map((profile) => profile.id === activeProfile.id ? toWorkspaceProfile(exchange.profile, profile.categoryId) : profile))
+      setApiError('')
+      return session
+    } catch {
+      setApiError('消息保存失败，请检查 Local 后端连接。')
+      return undefined
+    }
   }
 
   function cancelRename() {
@@ -260,6 +360,7 @@ export function LearningModuleView() {
         </div>
         <Button theme="primary" icon={<AddIcon />} onClick={createProfile}>新建学习画像</Button>
       </header>
+      {apiError && <div className="learning-api-error">{apiError}</div>}
 
       <section className="learning-profile-selector" aria-label="学习画像选择器">
         <div className="active-profile-selector">
@@ -403,6 +504,7 @@ export function LearningModuleView() {
           profileName={activeProfile.name}
           session={activeSession}
           onSessionChange={updateActiveSession}
+          onSendMessage={sendProfileMessage}
         />
       )}
       {activeSection === 'overview' && <LearningOverview profile={activeProfile} onSelectSection={selectSection} />}

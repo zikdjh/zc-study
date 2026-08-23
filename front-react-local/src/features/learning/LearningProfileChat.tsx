@@ -119,9 +119,10 @@ type LearningProfileChatProps = {
   profileName: string
   session: LearningProfileSession
   onSessionChange: (session: LearningProfileSession) => void
+  onSendMessage?: (content: string) => Promise<LearningProfileSession | undefined>
 }
 
-export function LearningProfileChat({ profileName, session, onSessionChange }: LearningProfileChatProps) {
+export function LearningProfileChat({ profileName, session, onSessionChange, onSendMessage }: LearningProfileChatProps) {
   const { messages, profile, draft } = session
 
   const signalCount = useMemo(
@@ -133,9 +134,15 @@ export function LearningProfileChat({ profileName, session, onSessionChange }: L
     [profile],
   )
 
-  function sendMessage(content = draft) {
+  async function sendMessage(content = draft) {
     const text = content.trim()
     if (!text) return
+
+    if (onSendMessage) {
+      const nextSession = await onSendMessage(text)
+      if (nextSession) onSessionChange(nextSession)
+      return
+    }
 
     const detected = analyzeProfileMessage(text)
     const nextProfile = mergeProfile(profile, text, detected)
@@ -172,7 +179,7 @@ export function LearningProfileChat({ profileName, session, onSessionChange }: L
             <h2>学习画像对话</h2>
             <p>自由对话，画像随聊天内容持续生成和修正。</p>
           </div>
-          <Button variant="outline" icon={<RefreshIcon />} onClick={resetProfile}>重新开始</Button>
+          {!onSendMessage && <Button variant="outline" icon={<RefreshIcon />} onClick={resetProfile}>重新开始</Button>}
         </header>
 
         <div className="profile-message-scroll">
@@ -193,7 +200,7 @@ export function LearningProfileChat({ profileName, session, onSessionChange }: L
           {messages.length === 1 && (
             <div className="profile-suggestions" aria-label="对话建议">
               {conversationStarters.map((suggestion) => (
-                <button key={suggestion} type="button" onClick={() => sendMessage(suggestion)}>{suggestion}</button>
+                <button key={suggestion} type="button" onClick={() => void sendMessage(suggestion)}>{suggestion}</button>
               ))}
             </div>
           )}
@@ -207,7 +214,7 @@ export function LearningProfileChat({ profileName, session, onSessionChange }: L
           />
           <div className="profile-composer-actions">
             <span>画像根据整段对话持续更新，不要求按固定格式回答</span>
-            <Button theme="primary" icon={<SendIcon />} disabled={!draft.trim()} onClick={() => sendMessage()}>发送</Button>
+            <Button theme="primary" icon={<SendIcon />} disabled={!draft.trim()} onClick={() => void sendMessage()}>发送</Button>
           </div>
         </footer>
       </div>
