@@ -1,8 +1,8 @@
 # back-local
 
-Local 版 FastAPI 后端的基础骨架。当前提交冻结了学习画像模块的实体边界和 SQLite 表结构，业务用例与 API 将在此基础上实现。
+Local 版 FastAPI 后端。当前已完成学习画像、分类和独立画像对话的第一批持久化用例，并搭建了通用聊天的 SQLite、AgentScope 与 SSE 基础闭环。
 
-技术基线为 Python 3.13、FastAPI、AgentScope、SQLAlchemy、SQLite、DiskCache 和 Zvec。Local 后端独立于 `back/` Spring Boot 工程，不使用 Spring Profile、JPA 或 Flyway。
+技术基线为 Python 3.13、FastAPI、AgentScope 2.0.6、SQLAlchemy、SQLite、DiskCache 和 Zvec。Local 后端独立于 `back/` Spring Boot 工程，不使用 Spring Profile、JPA 或 Flyway。
 
 ## 当前实体
 
@@ -14,10 +14,12 @@ Local 版 FastAPI 后端的基础骨架。当前提交冻结了学习画像模�
 - `KnowledgeResource` / `ProfileResourceLink`：文档、图片、视频资源元数据及画像关联；支持生成/导入来源、收藏和归档。
 - `TutorSession` / `AssessmentReport`：辅导上下文和学习评估结果。
 - `ThemeConfiguration`：自定义主题名称、颜色 Token 和背景显示参数；当前选中主题不写入 SQLite。
+- `ChatConversation` / `ChatMessage` / `ChatRun`：通用聊天会话、持久化消息与单次 AgentScope 运行记录。
+- `ChatToolInvocation` / `ChatContextSnapshot` / `ChatAttachment`：工具审计、上下文摘要和附件扩展表；首期只建立结构，具体工具随后接入。
 
 ## 持久化约定
 
-SQLite 是业务事实的唯一来源；JSON 维度使用 TEXT 序列化，向量写入 Zvec，派生结果写入 DiskCache。实体模型在 `app/infrastructure/persistence/models/`，纯领域对象在 `app/domain/entities/`。`0002_resource_library.sql` 扩展资源库字段，`0003_theme_configurations.sql` 创建自定义主题表。
+SQLite 是业务事实的唯一来源；JSON 维度使用 TEXT 序列化，向量写入 Zvec，派生结果写入 DiskCache。启动时迁移执行器按编号应用 `app/infrastructure/persistence/migrations/`，并在 `schema_migrations` 保存版本与校验和。
 
 依赖安装后可使用 `uv run python -m compileall -q app` 做语法检查。
 
@@ -29,4 +31,10 @@ uv run python -m compileall -q app
 uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-后端绑定 `http://127.0.0.1:8000`。当前已提供 `/api/health` 和 `/api/themes`，其他画像、资源和 AgentScope 接口仍待实现；完整迁移执行器尚未落地，主题表启动时会幂等创建。
+后端绑定 `http://127.0.0.1:8000`。`/api/model-configurations` 支持同一 Adapter 保存多个模型，每个模型独占一条 API Key。Key 使用 `data/secrets/model-config.key` 执行 AES-256-GCM 加密，SQLite 与 API 响应均不包含明文。
+
+通用聊天通过 `/api/chat/conversations` 管理本地会话，通过 `/api/chat/conversations/{id}/runs` 创建 AgentScope 运行，并从 `/api/chat/runs/{runId}/events` 接收 SSE 增量、完成、失败和取消事件。每次运行临时创建 `Agent`，不会持久化 Agent 对象。当前已接入 Anthropic、OpenAI Chat Completions、OpenAI Responses 和 Gemini 模型 runtime。允许联网时，主 Agent 自主判断是否搜索及委派 `1-3` 个搜索子 Agent；每个子 Agent 随机调用 3 个可用搜索 API，计算交集与符合度后交由主 Agent 汇总。资源读取和 OCR 工具仍待注册。
+
+模型职责约定：前端只允许配置大语言模型协议与模型实例。向量模型固定为 BAAI/bge-m3（最高 1024 维），重排序固定为 BAAI/bge-reranker-v2-m3；OCR 固定优先使用 PaddlePaddle/PaddleOCR-VL-1.5，调用失败自动降级到 deepseek-ai/DeepSeek-OCR。这些固定模型不在前端配置列表中，统一读取“其它配置”保存的硅基流动 API Key。模型与硅基流动密钥通过 SQLite 加密保存，搜索服务商通过 `/api/system-settings/search` 持久化，每个服务商支持多个 API Key，读取接口只返回掩码、启用状态和标签。资源、路径和 AgentScope 语义画像工作流仍待实现。
+
+网络搜索服务商固定为 AnySearch、Tavily、Exa、Querit、Firecrawl、豆包、百度和本地 SearXNG。百度采用“百度 -> 四种搜索服务 -> 多个 API Key”的三级配置：智能搜索生成、智能搜索生成（高性能版）、百度搜索和相似图搜索分别维护启用状态及独立 Key 列表。相似图搜索仅接受不超过 4 MB 的 JPG/PNG 图片。
