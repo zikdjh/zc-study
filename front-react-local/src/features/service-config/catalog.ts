@@ -1,5 +1,6 @@
-export type ModelCategory = 'LLM' | 'IMAGE' | 'VIDEO' | 'EMBEDDING'
+export type ModelCategory = 'LLM' | 'EMBEDDING' | 'RERANKER' | 'OCR'
 export type LlmProtocol = 'ANTHROPIC' | 'OPENAI' | 'GEMINI'
+export type OpenAiApiFormat = 'RESPONSES' | 'CHAT_COMPLETIONS'
 
 export type ModelAdapterDefinition = {
   id: string
@@ -11,6 +12,8 @@ export type ModelAdapterDefinition = {
   implementation: string
   endpoint: string
   defaultBaseUrl: string
+  defaultModelId?: string
+  defaultMaxDimension?: number
   description: string
 }
 
@@ -20,13 +23,12 @@ export type SearchProviderDefinition = {
   endpoint: string
   priority: 'P0' | 'P1' | 'P2'
   keyless?: boolean
+  serviceType?: string
+  serviceKind?: 'query' | 'image'
 }
 
 export const modelCategories: Array<{ id: ModelCategory; label: string; description: string }> = [
   { id: 'LLM', label: '大语言模型', description: 'A / O / G 三类协议' },
-  { id: 'IMAGE', label: '图像生成', description: '接口与实现类适配' },
-  { id: 'VIDEO', label: '视频生成', description: '接口与实现类适配' },
-  { id: 'EMBEDDING', label: '向量模型', description: 'Embedding 接口适配' },
 ]
 
 export const modelAdapters: ModelAdapterDefinition[] = [
@@ -66,47 +68,18 @@ export const modelAdapters: ModelAdapterDefinition[] = [
     defaultBaseUrl: 'https://generativelanguage.googleapis.com',
     description: '适配 Gemini contents、parts、安全配置和流式响应。',
   },
-  {
-    id: 'image-adapter',
-    category: 'IMAGE',
-    name: '图像生成 Adapter',
-    shortCode: 'IMG',
-    contract: 'ImageGenerationPort',
-    implementation: 'ImageProviderAdapter',
-    endpoint: '由实现类定义',
-    defaultBaseUrl: '',
-    description: '每个供应商实现独立 Adapter，统一返回图像文件与元数据。',
-  },
-  {
-    id: 'video-adapter',
-    category: 'VIDEO',
-    name: '视频生成 Adapter',
-    shortCode: 'VID',
-    contract: 'VideoGenerationPort',
-    implementation: 'VideoProviderAdapter',
-    endpoint: '由实现类定义',
-    defaultBaseUrl: '',
-    description: '实现类负责异步任务提交、轮询、下载和失败状态映射。',
-  },
-  {
-    id: 'embedding-adapter',
-    category: 'EMBEDDING',
-    name: '向量模型 Adapter',
-    shortCode: 'VEC',
-    contract: 'EmbeddingPort',
-    implementation: 'EmbeddingProviderAdapter',
-    endpoint: '由实现类定义',
-    defaultBaseUrl: '',
-    description: '实现类统一处理批量文本、维度校验，并向 Zvec 写入向量。',
-  },
 ]
 
 export const searchProviders: SearchProviderDefinition[] = [
-  { code: 'ANYSEARCH', name: 'AnySearch', endpoint: 'https://api.anysearch.com', priority: 'P0' },
+  { code: 'ANYSEARCH', name: 'AnySearch', endpoint: 'https://api.anysearch.com/v1/search', priority: 'P0' },
   { code: 'TAVILY', name: 'Tavily', endpoint: 'https://api.tavily.com', priority: 'P1' },
   { code: 'EXA', name: 'Exa', endpoint: 'https://api.exa.ai', priority: 'P1' },
-  { code: 'QUERIT', name: 'Querit', endpoint: 'https://api.querit.ai', priority: 'P2' },
+  { code: 'QUERIT', name: 'Querit', endpoint: 'https://api.querit.ai/v1/search', priority: 'P2' },
   { code: 'FIRECRAWL', name: 'Firecrawl', endpoint: 'https://api.firecrawl.dev', priority: 'P2' },
-  { code: 'DOUBAO', name: '豆包搜索', endpoint: 'https://open.feedcoopapi.com', priority: 'P1' },
+  { code: 'DOUBAO', name: '豆包搜索', endpoint: 'https://open.feedcoopapi.com/search_api/global_search', priority: 'P1' },
+  { code: 'BAIDU_AI_SEARCH', name: '百度 · 智能搜索生成', endpoint: 'https://qianfan.baidubce.com/v2/ai_search/chat/completions', priority: 'P1', serviceType: 'AI_SEARCH', serviceKind: 'query' },
+  { code: 'BAIDU_AI_SEARCH_FAST', name: '百度 · 智能搜索生成（高性能版）', endpoint: 'https://qianfan.baidubce.com/v2/ai_search/web_summary', priority: 'P1', serviceType: 'AI_SEARCH_FAST', serviceKind: 'query' },
+  { code: 'BAIDU_WEB_SEARCH', name: '百度 · 百度搜索', endpoint: 'https://qianfan.baidubce.com/v2/ai_search/web_search', priority: 'P1', serviceType: 'WEB_SEARCH', serviceKind: 'query' },
+  { code: 'BAIDU_IMAGE_SIMILAR', name: '百度 · 相似图搜索', endpoint: 'https://qianfan.baidubce.com/v2/tools/image_similar_info', priority: 'P1', serviceType: 'IMAGE_SIMILAR', serviceKind: 'image' },
   { code: 'SEARXNG', name: '本地 SearXNG', endpoint: 'http://localhost:8180', priority: 'P1', keyless: true },
 ]
