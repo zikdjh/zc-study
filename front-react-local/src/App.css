@@ -18,27 +18,41 @@ select {
   height: 100svh;
   overflow: hidden;
   color: var(--app-text);
-  background: color-mix(in srgb, var(--app-canvas) 82%, transparent);
+  background: var(--app-canvas);
+}
+
+.app-shell::before,
+.app-shell::after {
+  position: fixed;
+  z-index: 0;
+  content: '';
+  pointer-events: none;
 }
 
 .app-shell::before {
-  position: fixed;
-  z-index: -1;
   inset: -24px;
   background-image: var(--app-background-image);
   background-position: var(--app-background-position);
-  background-size: cover;
-  content: '';
+  background-repeat: no-repeat;
+  background-size: var(--app-background-size);
   filter: blur(var(--app-background-blur));
   opacity: var(--app-background-opacity);
-  pointer-events: none;
   transform: scale(1.04);
+}
+
+.app-shell::after {
+  inset: 0;
+  background: var(--app-canvas);
+  opacity: var(--app-background-overlay-opacity);
 }
 
 .app-layout,
 .workspace-layout {
+  position: relative;
+  z-index: 1;
   height: 100svh;
   min-height: 0;
+  background: transparent;
 }
 
 .app-sidebar {
@@ -203,7 +217,7 @@ select {
 .workspace-layout {
   min-width: 0;
   overflow: hidden;
-  background: color-mix(in srgb, var(--app-canvas) 86%, transparent);
+  background: transparent;
 }
 
 .workspace-header {
@@ -355,6 +369,36 @@ select {
   border-radius: 10px;
   box-shadow: var(--app-shadow);
   transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+:root[data-theme-background='image'] .t-card.stat-card,
+:root[data-theme-background='image'] .t-card.panel-card {
+  background: color-mix(in srgb, var(--app-surface) 90%, transparent);
+  backdrop-filter: blur(14px) saturate(1.08);
+}
+
+:root[data-theme-background='image'] .workspace-header {
+  background: color-mix(in srgb, var(--app-surface) 88%, transparent);
+  backdrop-filter: blur(18px) saturate(1.12);
+}
+
+:root[data-theme-background='image'] .chat-view,
+:root[data-theme-background='image'] .learning-profile-selector,
+:root[data-theme-background='image'] .resource-header-stats,
+:root[data-theme-background='image'] .resource-toolbar,
+:root[data-theme-background='image'] .resource-results,
+:root[data-theme-background='image'] .resource-detail-panel {
+  background: color-mix(in srgb, var(--app-surface) 88%, transparent);
+  backdrop-filter: blur(16px) saturate(1.1);
+}
+
+:root[data-theme-background='image'] .message-scroll {
+  background: color-mix(in srgb, var(--app-canvas) 66%, transparent);
+}
+
+:root[data-theme-background='image'] .conversation-pane,
+:root[data-theme-background='image'] .composer-shell {
+  background: color-mix(in srgb, var(--app-surface) 82%, transparent);
 }
 
 .t-card.panel-card:hover,

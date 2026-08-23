@@ -15,6 +15,7 @@ export type ThemeTokens = {
   text: string
   textMuted: string
   border: string
+  borderOpacity?: string
   sidebar: string
   sidebarText: string
   success: string
@@ -29,6 +30,8 @@ export type ThemeBackground = {
   opacity: number
   blur: number
   position: string
+  size: 'cover' | 'contain'
+  overlayOpacity: number
 }
 
 export type ThemePreset = {

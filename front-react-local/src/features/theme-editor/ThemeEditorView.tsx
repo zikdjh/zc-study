@@ -10,6 +10,7 @@ import {
   UploadIcon,
 } from 'tdesign-icons-react'
 import { applyTheme } from '../../themes/themeManager'
+import { defaultThemeBackground } from '../../themes/themeManager'
 import type { ThemeBackground, ThemePreset, ThemeTokens } from '../../themes/themeTypes'
 import './themeEditor.css'
 
@@ -20,7 +21,7 @@ type ThemeEditorViewProps = {
   onDelete: (themeId: ThemePreset['id']) => void
 }
 
-type ColorKey = Exclude<keyof ThemeTokens, 'shadow'>
+type ColorKey = Exclude<keyof ThemeTokens, 'shadow' | 'borderOpacity'>
 
 const colorFields: Array<{ key: ColorKey; label: string; hint: string }> = [
   { key: 'brand', label: '品牌色', hint: '主要操作与选中态' },
@@ -88,15 +89,18 @@ export function ThemeEditorView({ baseTheme, onSave, onCancel, onDelete }: Theme
   }, [draft])
 
   const background = useMemo<ThemeBackground>(() => ({
-    image: null,
-    opacity: 0.14,
-    blur: 0,
-    position: 'center',
+    ...defaultThemeBackground,
     ...draft.background,
   }), [draft.background])
+  const borderOpacity = Math.min(1, Math.max(0, Number(draft.tokens.borderOpacity ?? '1')))
+  const previewBorder = `color-mix(in srgb, ${draft.tokens.border} ${Math.round(borderOpacity * 100)}%, transparent)`
 
   function updateToken(key: ColorKey, value: string) {
     setDraft((current) => ({ ...current, tokens: { ...current.tokens, [key]: value } }))
+  }
+
+  function updateBorderOpacity(value: number) {
+    setDraft((current) => ({ ...current, tokens: { ...current.tokens, borderOpacity: String(value) } }))
   }
 
   function updateBackground(values: Partial<ThemeBackground>) {
@@ -162,9 +166,13 @@ export function ThemeEditorView({ baseTheme, onSave, onCancel, onDelete }: Theme
           </Card>
 
           <Card className="panel-card theme-editor-card" bordered={false}>
-            <div className="panel-heading compact"><div><span className="eyebrow">COLOR TOKENS</span><h2>颜色系统</h2></div><Tag size="small" variant="light">10 项</Tag></div>
+            <div className="panel-heading compact"><div><span className="eyebrow">COLOR TOKENS</span><h2>颜色系统</h2></div><Tag size="small" variant="light">10 色 + 1 效果</Tag></div>
             <div className="theme-color-grid">
               {colorFields.map((field) => <ColorField field={field} key={field.key} value={draft.tokens[field.key]} onChange={(value) => updateToken(field.key, value)} />)}
+            </div>
+            <div className="theme-effect-control">
+              <span><strong>组件边框透明度</strong><small>统一调整卡片、输入框、工具栏和分隔线</small></span>
+              <label><input aria-label="组件边框透明度" type="range" min="0" max="1" step="0.01" value={borderOpacity} onChange={(event) => updateBorderOpacity(Number(event.target.value))} /><strong>{Math.round(borderOpacity * 100)}%</strong></label>
             </div>
           </Card>
 
@@ -172,14 +180,17 @@ export function ThemeEditorView({ baseTheme, onSave, onCancel, onDelete }: Theme
             <div className="panel-heading compact"><div><span className="eyebrow">BACKGROUND</span><h2>背景图片</h2></div><ImageAddIcon className="heading-icon" /></div>
             <div className="theme-background-upload">
               <input ref={fileInputRef} className="theme-file-input" type="file" accept="image/*" onChange={(event) => handleImageChange(event.target.files?.[0])} />
-              <div className="theme-background-preview" style={{ backgroundImage: background.image ? `url("${background.image}")` : undefined, backgroundColor: draft.tokens.canvas }}>
+              <div className="theme-background-preview" style={{ backgroundImage: background.image ? `url("${background.image}")` : undefined, backgroundColor: draft.tokens.canvas, backgroundPosition: background.position, backgroundSize: background.size }}>
                 {!background.image && <><ImageAddIcon /><span>尚未添加本地图片</span></>}
               </div>
               <div className="theme-background-actions"><Button variant="outline" icon={<UploadIcon />} onClick={() => fileInputRef.current?.click()}>选择本地图片</Button>{background.image && <Button variant="text" theme="danger" icon={<CloseIcon />} onClick={() => { setBackgroundFile(null); updateBackground({ image: null, imageKey: null }) }}>移除</Button>}<small>{imageError || (backgroundFile instanceof File ? `${backgroundFile.name} · ${(backgroundFile.size / 1024 / 1024).toFixed(1)} MB` : '支持本地图片，不设置文件大小限制，也不会上传网络。')}</small></div>
             </div>
             <div className="theme-range-grid">
-              <label><span>图片存在感 <strong>{Math.round(background.opacity * 100)}%</strong></span><input type="range" min="0" max="0.45" step="0.01" value={background.opacity} onChange={(event) => updateBackground({ opacity: Number(event.target.value) })} /></label>
-              <label><span>背景柔化 <strong>{background.blur}px</strong></span><input type="range" min="0" max="18" step="1" value={background.blur} onChange={(event) => updateBackground({ blur: Number(event.target.value) })} /></label>
+              <label><span>图片存在感 <strong>{Math.round(background.opacity * 100)}%</strong></span><input aria-label="图片存在感" type="range" min="0" max="1" step="0.01" value={background.opacity} onChange={(event) => updateBackground({ opacity: Number(event.target.value) })} /></label>
+              <label><span>画布遮罩 <strong>{Math.round(background.overlayOpacity * 100)}%</strong></span><input aria-label="画布遮罩" type="range" min="0" max="0.92" step="0.01" value={background.overlayOpacity} onChange={(event) => updateBackground({ overlayOpacity: Number(event.target.value) })} /></label>
+              <label><span>背景柔化 <strong>{background.blur}px</strong></span><input aria-label="背景柔化" type="range" min="0" max="18" step="1" value={background.blur} onChange={(event) => updateBackground({ blur: Number(event.target.value) })} /></label>
+              <label><span>图片适配</span><select aria-label="图片适配" value={background.size} onChange={(event) => updateBackground({ size: event.target.value as ThemeBackground['size'] })}><option value="cover">铺满裁切</option><option value="contain">完整显示</option></select></label>
+              <label><span>视觉焦点</span><select aria-label="视觉焦点" value={background.position} onChange={(event) => updateBackground({ position: event.target.value })}><option value="left top">左上</option><option value="center top">居中上方</option><option value="right top">右上</option><option value="left center">左侧居中</option><option value="center">正中</option><option value="right center">右侧居中</option><option value="left bottom">左下</option><option value="center bottom">居中下方</option><option value="right bottom">右下</option></select></label>
             </div>
           </Card>
 
@@ -191,10 +202,11 @@ export function ThemeEditorView({ baseTheme, onSave, onCancel, onDelete }: Theme
         <aside className="theme-editor-preview-column">
           <div className="theme-preview-sticky">
             <div className="theme-preview-heading"><div><span className="eyebrow">LIVE PREVIEW</span><h2>{draft.label || '自定义主题'}</h2></div><span className="status-dot online" /></div>
-            <div className="theme-preview-window" style={{ backgroundColor: draft.tokens.canvas, backgroundImage: background.image ? `url("${background.image}")` : undefined, backgroundPosition: background.position }}>
+            <div className="theme-preview-window" style={{ backgroundColor: draft.tokens.canvas }}>
+              {background.image && <div className="theme-preview-image" style={{ backgroundImage: `url("${background.image}")`, backgroundPosition: background.position, backgroundSize: background.size, opacity: background.opacity, filter: `blur(${background.blur}px)` }} />}
               <div className="theme-preview-sidebar" style={{ backgroundColor: draft.tokens.sidebar, color: draft.tokens.sidebarText }}><strong>Agent Lab</strong><small>Local workspace</small><span className="theme-preview-nav active" style={{ backgroundColor: draft.tokens.brand }}>▣ <em>通用聊天</em></span><span className="theme-preview-nav">▤ <em>学习任务</em></span><span className="theme-preview-nav">▱ <em>资源库</em></span></div>
-              <div className="theme-preview-content" style={{ color: draft.tokens.text }}><div className="theme-preview-toolbar" style={{ backgroundColor: draft.tokens.surface, borderColor: draft.tokens.border }}><span>Local 智能工作区 / <strong>主题编辑</strong></span><Tag size="small" variant="light">本地模式</Tag></div><div className="theme-preview-body"><div className="theme-preview-title"><span className="eyebrow">WORKSPACE</span><strong>专注学习工作区</strong><small>颜色和背景会即时应用到整个 Local 界面。</small></div><div className="theme-preview-cards"><div style={{ backgroundColor: draft.tokens.surface, borderColor: draft.tokens.border }}><span style={{ backgroundColor: draft.tokens.brand }} /><strong>学习路径</strong><small style={{ color: draft.tokens.textMuted }}>3 个进行中任务</small></div><div style={{ backgroundColor: draft.tokens.surface, borderColor: draft.tokens.border }}><span style={{ backgroundColor: draft.tokens.success }} /><strong>本地资源</strong><small style={{ color: draft.tokens.textMuted }}>24 项内容</small></div></div><div className="theme-preview-input" style={{ backgroundColor: draft.tokens.surfaceMuted, borderColor: draft.tokens.border, color: draft.tokens.textMuted }}>输入一条消息...</div></div></div>
-              {background.image && <div className="theme-preview-overlay" style={{ opacity: Math.max(0.35, 1 - background.opacity) }} />}
+              <div className="theme-preview-content" style={{ color: draft.tokens.text }}><div className="theme-preview-toolbar" style={{ backgroundColor: draft.tokens.surface, borderColor: previewBorder }}><span>Local 智能工作区 / <strong>主题编辑</strong></span><Tag size="small" variant="light">本地模式</Tag></div><div className="theme-preview-body"><div className="theme-preview-title"><span className="eyebrow">WORKSPACE</span><strong>专注学习工作区</strong><small>颜色和背景会即时应用到整个 Local 界面。</small></div><div className="theme-preview-cards"><div style={{ backgroundColor: draft.tokens.surface, borderColor: previewBorder }}><span style={{ backgroundColor: draft.tokens.brand }} /><strong>学习路径</strong><small style={{ color: draft.tokens.textMuted }}>3 个进行中任务</small></div><div style={{ backgroundColor: draft.tokens.surface, borderColor: previewBorder }}><span style={{ backgroundColor: draft.tokens.success }} /><strong>本地资源</strong><small style={{ color: draft.tokens.textMuted }}>24 项内容</small></div></div><div className="theme-preview-input" style={{ backgroundColor: draft.tokens.surfaceMuted, borderColor: previewBorder, color: draft.tokens.textMuted }}>输入一条消息...</div></div></div>
+              {background.image && <div className="theme-preview-overlay" style={{ backgroundColor: draft.tokens.canvas, opacity: background.overlayOpacity }} />}
             </div>
             <div className="theme-preview-note"><CheckCircleIcon /><span>预览会同步到当前页面，保存后刷新仍会保留。</span></div>
           </div>

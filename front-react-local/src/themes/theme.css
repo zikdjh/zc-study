@@ -6,7 +6,9 @@
   --app-surface-muted: #eef3fa;
   --app-text: #172033;
   --app-text-muted: #667085;
+  --app-border-base: #dce3ef;
   --app-border: #dce3ef;
+  --app-border-opacity: 1;
   --app-sidebar: #101a2b;
   --app-sidebar-text: #d8e2f2;
   --app-success: #1a9a71;
@@ -17,4 +19,6 @@
   --app-background-opacity: 0;
   --app-background-blur: 0px;
   --app-background-position: center;
+  --app-background-size: cover;
+  --app-background-overlay-opacity: 1;
 }

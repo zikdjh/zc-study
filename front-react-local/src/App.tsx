@@ -179,7 +179,6 @@ function App() {
                   <span>42%</span>
                 </div>
                 <Progress percentage={42} size="small" theme="line" />
-                <small>SQLite · Zvec · 文件存储</small>
               </div>
             </div>
           </Layout.Aside>
@@ -289,20 +288,6 @@ function SettingsView({ themes, themeId, currentTheme, onSelectTheme, onOpenEdit
         <div className="active-theme-note">
           <span className="status-dot online" />
           <span>当前使用 {currentTheme.label}</span>
-        </div>
-      </Card>
-      <Card className="panel-card settings-card settings-note" bordered={false}>
-        <div className="panel-heading compact">
-          <div>
-            <span className="eyebrow">LOCAL DATA</span>
-            <h2>本地数据边界</h2>
-          </div>
-        </div>
-        <div className="data-boundary-grid">
-          <div><strong>SQLite</strong><span>主业务数据、会话与学习任务</span></div>
-          <div><strong>Zvec</strong><span>画像、知识点与资源向量</span></div>
-          <div><strong>DiskCache</strong><span>可重建的派生缓存</span></div>
-          <div><strong>Local files</strong><span>资源文件与导入导出</span></div>
         </div>
       </Card>
     </section>
