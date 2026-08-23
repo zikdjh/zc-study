@@ -1,74 +1,42 @@
-import { useMemo, useState, type KeyboardEvent } from 'react'
-import { Button, Switch, Tag, Textarea } from 'tdesign-react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { Button, Input, MessagePlugin, Textarea } from 'tdesign-react'
 import {
   AddIcon,
   AttachIcon,
   ChatBubbleIcon,
   CheckCircleIcon,
+  ChevronDownIcon,
+  CodeIcon,
+  CopyIcon,
   DeleteIcon,
+  DownloadIcon,
+  FileIcon,
+  ImageIcon,
   InternetIcon,
-  MoreIcon,
+  LinkIcon,
+  SearchIcon,
   SendIcon,
+  StopCircleIcon,
+  VideoIcon,
 } from 'tdesign-icons-react'
+import {
+  cancelChatRun,
+  createChatConversation,
+  deleteChatConversation,
+  getApiErrorMessage,
+  listChatConversations,
+  listChatMessages,
+  startChatRun,
+  subscribeChatRun,
+  updateChatConversation,
+  type ChatContentPart,
+  type ChatConversation,
+  type ChatMessage,
+} from '../../api/chatApi'
+import { listModelConfigurations, type ModelConfiguration } from '../../api/modelConfigurationApi'
 import './chat.css'
 
-type ChatMessage = {
-  id: string
-  role: 'assistant' | 'user'
-  content: string
-  time: string
-}
-
-type Conversation = {
-  id: string
-  title: string
-  summary: string
-  updatedAt: string
-  messages: ChatMessage[]
-}
-
-const initialConversations: Conversation[] = [
-  {
-    id: 'local-stack',
-    title: '本地技术栈梳理',
-    summary: 'SQLite、Zvec 与 DiskCache 的职责边界',
-    updatedAt: '刚刚',
-    messages: [
-      {
-        id: 'welcome-1',
-        role: 'assistant',
-        content: '你好，我是本地通用助手。这里处理日常问答、写作、分析和开放式任务；需要学习规划时，可以切换到“学习任务”模块。',
-        time: '10:24',
-      },
-      {
-        id: 'question-1',
-        role: 'user',
-        content: '帮我整理一下 SQLite、Zvec 和 DiskCache 在本地版中的职责边界。',
-        time: '10:25',
-      },
-      {
-        id: 'answer-1',
-        role: 'assistant',
-        content: '可以按数据寿命划分：SQLite 保存需要事务和长期维护的业务数据；Zvec 保存可检索的向量索引；DiskCache 保存能够重新计算的临时结果。文件原文则直接落在本地文件目录。',
-        time: '10:25',
-      },
-    ],
-  },
-  {
-    id: 'release-notes',
-    title: '整理版本说明',
-    summary: '把提交记录改写成简洁的发布说明',
-    updatedAt: '昨天',
-    messages: [],
-  },
-  {
-    id: 'search-comparison',
-    title: '搜索服务对比',
-    summary: '比较 AnySearch、Tavily 与 Exa 的适用场景',
-    updatedAt: '周一',
-    messages: [],
-  },
-]
+const ChatMarkdown = lazy(() => import('@tdesign-react/chat').then((module) => ({ default: module.ChatMarkdown })))
 
 const starterPrompts = [
   '总结一份本地文档',
@@ -76,92 +44,513 @@ const starterPrompts = [
   '比较几种技术方案',
 ]
 
-function createId(prefix: string) {
-  return `${prefix}-${Date.now()}-${Math.random().toString(16).slice(2)}`
+function estimateTokens(text: string) {
+  const cjkCount = (text.match(/[\u3400-\u9fff]/g) ?? []).length
+  return cjkCount + Math.ceil((text.length - cjkCount) / 4)
+}
+
+function formatTokens(value: number) {
+  if (value >= 1000000) return `${(value / 1000000).toFixed(value >= 10000000 ? 0 : 1)}M`
+  if (value >= 1000) return `${(value / 1000).toFixed(value >= 100000 ? 0 : 1)}K`
+  return String(value)
+}
+
+function protocolLabel(model: ModelConfiguration) {
+  if (model.protocol === 'ANTHROPIC') return 'Anthropic'
+  if (model.protocol === 'GEMINI') return 'Gemini'
+  if (model.apiFormat === 'RESPONSES') return 'OpenAI Responses'
+  return 'OpenAI Chat'
+}
+
+function protocolCode(model?: ModelConfiguration) {
+  if (model?.protocol === 'ANTHROPIC') return 'A'
+  if (model?.protocol === 'GEMINI') return 'G'
+  return 'O'
+}
+
+function formatMessageTime(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+}
+
+function formatConversationTime(value?: string | null) {
+  if (!value) return ''
+  const date = new Date(value)
+  const now = new Date()
+  if (date.toDateString() === now.toDateString()) {
+    return date.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
+  }
+  return date.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
+}
+
+function prepareAssistantMarkdown(content: string) {
+  return content
+    .replace(/```(?:markdown|md)\s*\r?\n([\s\S]*?)\r?\n```/gi, (_, documentContent: string) => `\n\n${documentContent.trim()}\n\n`)
+    .replace(/```(?:markdown|md)\s*\r?\n([\s\S]*)$/i, (_, documentContent: string) => `\n\n${documentContent.trimStart()}`)
+}
+
+function formatFileSize(size?: number | null) {
+  if (!size) return ''
+  if (size >= 1024 ** 3) return `${(size / 1024 ** 3).toFixed(1)} GB`
+  if (size >= 1024 ** 2) return `${(size / 1024 ** 2).toFixed(1)} MB`
+  if (size >= 1024) return `${(size / 1024).toFixed(1)} KB`
+  return `${size} B`
+}
+
+function contentPartUrl(part: ChatContentPart, thumbnail = false) {
+  const candidate = thumbnail ? part.thumbnailUrl : part.url
+  if (candidate?.startsWith('/') || candidate?.startsWith('https://') || candidate?.startsWith('http://') || candidate?.startsWith('blob:')) {
+    return candidate
+  }
+  if (part.type === 'image' && candidate?.startsWith('data:image/')) return candidate
+  if (!thumbnail && part.attachmentId) {
+    const baseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/$/, '')
+    return `${baseUrl}/chat/attachments/${encodeURIComponent(part.attachmentId)}/content`
+  }
+  return ''
+}
+
+function fallbackMessageParts(message: ChatMessage): ChatContentPart[] {
+  if (message.parts?.length) return message.parts
+  return [{ type: 'text', content: message.content }]
+}
+
+function copyCode(content: string) {
+  void navigator.clipboard.writeText(content)
+    .then(() => MessagePlugin.success('代码已复制'))
+    .catch(() => MessagePlugin.error('复制失败'))
+}
+
+type ToolStatus = {
+  phase: 'running' | 'success' | 'error'
+  title: string
+  detail?: string
+}
+
+function StructuredMessageContent({ message }: { message: ChatMessage }) {
+  return (
+    <div className="message-parts">
+      {fallbackMessageParts(message).map((part, index) => {
+        const key = `${part.type}-${part.attachmentId ?? index}`
+        if (part.type === 'text') {
+          if (message.role === 'ASSISTANT') {
+            const markdown = prepareAssistantMarkdown(part.content)
+            return (
+              <div className="assistant-markdown" key={key}>
+                <Suspense fallback={<p>{markdown}</p>}>
+                  <ChatMarkdown content={markdown} />
+                </Suspense>
+              </div>
+            )
+          }
+          return <p key={key}>{part.content}</p>
+        }
+
+        if (part.type === 'document') {
+          return (
+            <section className="message-document" key={key}>
+              <header className="message-part-heading">
+                <FileIcon />
+                <span><strong>{part.title || 'Markdown 文档'}</strong><small>{part.format || 'markdown'}</small></span>
+              </header>
+              <div className="assistant-markdown">
+                <Suspense fallback={<p>{part.content}</p>}>
+                  <ChatMarkdown content={part.content} />
+                </Suspense>
+              </div>
+            </section>
+          )
+        }
+
+        if (part.type === 'search_result') {
+          const kind = part.resultKind || 'article'
+          const mediaSource = contentPartUrl(part)
+          const sourceUrl = part.sourceUrl || part.url || ''
+          return (
+            <article className={`search-result-card is-${kind}`} key={key}>
+              {kind === 'image' && mediaSource && (
+                <a className="search-result-media" href={sourceUrl || mediaSource} target="_blank" rel="noreferrer" title="打开图片来源">
+                  <img src={contentPartUrl(part, true) || mediaSource} alt={part.alt || part.title || '网络搜索图片'} loading="lazy" />
+                </a>
+              )}
+              {kind === 'video' && mediaSource && (
+                <a className="search-result-media search-result-video" href={sourceUrl || mediaSource} target="_blank" rel="noreferrer" title="打开视频来源">
+                  {contentPartUrl(part, true) ? <img src={contentPartUrl(part, true)} alt={part.title || '网络视频封面'} loading="lazy" /> : <VideoIcon />}
+                  <span><VideoIcon /> 视频结果</span>
+                </a>
+              )}
+              <div className="search-result-copy">
+                <div className="search-result-kind"><InternetIcon /><span>{kind === 'image' ? '图片结果' : kind === 'video' ? '视频结果' : '文章结果'}</span></div>
+                <a className="search-result-title" href={sourceUrl || undefined} target="_blank" rel="noreferrer">
+                  {part.title || part.content || '未命名搜索结果'}
+                </a>
+                {part.snippet && <p>{part.snippet}</p>}
+                <div className="search-result-meta">
+                  <span>{part.sourceName || '网络来源'}</span>
+                  {part.publishedAt && <span>{part.publishedAt}</span>}
+                  {sourceUrl && <a href={sourceUrl} target="_blank" rel="noreferrer"><LinkIcon />打开来源</a>}
+                </div>
+              </div>
+            </article>
+          )
+        }
+
+        if (part.type === 'code') {
+          return (
+            <section className="message-code" key={key}>
+              <header className="message-part-heading">
+                <CodeIcon />
+                <span><strong>{part.title || part.language || '代码'}</strong><small>{part.language || 'text'}</small></span>
+                <Button shape="square" size="small" variant="text" aria-label="复制代码" title="复制代码" icon={<CopyIcon />} onClick={() => copyCode(part.content)} />
+              </header>
+              <pre><code>{part.content}</code></pre>
+            </section>
+          )
+        }
+
+        if (part.type === 'image') {
+          const source = contentPartUrl(part)
+          return (
+            <figure className="message-media image" key={key}>
+              {source ? (
+                <a href={source} target="_blank" rel="noreferrer" title="查看原图">
+                  <img src={contentPartUrl(part, true) || source} alt={part.alt || part.title || 'AI 返回图片'} loading="lazy" />
+                </a>
+              ) : <div className="message-media-placeholder"><ImageIcon /><span>图片尚未关联本地文件</span></div>}
+              {(part.title || part.sizeBytes) && <figcaption><strong>{part.title || '图片'}</strong><span>{formatFileSize(part.sizeBytes)}</span></figcaption>}
+            </figure>
+          )
+        }
+
+        if (part.type === 'video') {
+          const source = contentPartUrl(part)
+          return (
+            <section className="message-media video" key={key}>
+              {source ? (
+                <video controls preload="metadata" poster={contentPartUrl(part, true) || undefined}>
+                  <source src={source} type={part.mimeType || undefined} />
+                </video>
+              ) : <div className="message-media-placeholder"><VideoIcon /><span>视频尚未关联本地文件</span></div>}
+              <div className="message-media-caption"><strong>{part.title || '视频'}</strong><span>{formatFileSize(part.sizeBytes)}</span></div>
+            </section>
+          )
+        }
+
+        const source = contentPartUrl(part)
+        return (
+          <a className="message-file" href={source || undefined} download={part.title || undefined} key={key} aria-disabled={!source}>
+            <FileIcon />
+            <span><strong>{part.title || '文件'}</strong><small>{part.mimeType || formatFileSize(part.sizeBytes) || '本地资源'}</small></span>
+            <DownloadIcon />
+          </a>
+        )
+      })}
+    </div>
+  )
 }
 
 export function ChatView() {
-  const [conversations, setConversations] = useState(initialConversations)
-  const [activeId, setActiveId] = useState(initialConversations[0].id)
+  const [conversations, setConversations] = useState<ChatConversation[]>([])
+  const [activeId, setActiveId] = useState('')
+  const [messages, setMessages] = useState<ChatMessage[]>([])
   const [draft, setDraft] = useState('')
+  const [conversationQuery, setConversationQuery] = useState('')
   const [webSearch, setWebSearch] = useState(false)
-  const [model, setModel] = useState('默认大语言模型')
+  const [toolStatus, setToolStatus] = useState<ToolStatus | null>(null)
+  const [models, setModels] = useState<ModelConfiguration[]>([])
+  const [selectedModelId, setSelectedModelId] = useState('')
+  const [modelPickerOpen, setModelPickerOpen] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [sending, setSending] = useState(false)
+  const [activeRunId, setActiveRunId] = useState('')
+  const [errorMessage, setErrorMessage] = useState('')
+  const [serverContextTokens, setServerContextTokens] = useState<number | null>(null)
+  const modelPickerRef = useRef<HTMLDivElement>(null)
+  const eventSourceRef = useRef<EventSource | null>(null)
+  const messageScrollRef = useRef<HTMLDivElement>(null)
 
   const activeConversation = useMemo(
-    () => conversations.find((conversation) => conversation.id === activeId) ?? conversations[0],
+    () => conversations.find((conversation) => conversation.id === activeId),
     [activeId, conversations],
   )
+  const availableModels = useMemo(
+    () => models.filter((item) => item.category === 'LLM' && item.enabled && item.keyConfigured),
+    [models],
+  )
+  const selectedModel = availableModels.find((item) => item.id === selectedModelId) ?? availableModels[0]
+  const visibleConversations = useMemo(() => {
+    const keyword = conversationQuery.trim().toLocaleLowerCase()
+    if (!keyword) return conversations
+    return conversations.filter((conversation) => `${conversation.title} ${conversation.summary ?? ''}`.toLocaleLowerCase().includes(keyword))
+  }, [conversationQuery, conversations])
+  const contextWindow = selectedModel?.contextWindow ?? 128000
+  const compressionWindow = selectedModel?.compressionContextWindow ?? 96000
+  const estimatedContextTokens = useMemo(
+    () => 256 + messages.reduce((total, message) => total + estimateTokens(message.content) + 8, 0) + estimateTokens(draft),
+    [draft, messages],
+  )
+  const contextTokens = serverContextTokens ?? estimatedContextTokens
+  const contextUsage = Math.min(100, (contextTokens / contextWindow) * 100)
+  const compressionPoint = Math.min(100, (compressionWindow / contextWindow) * 100)
+  const compressionPending = contextTokens >= compressionWindow
 
-  function createConversation() {
-    const conversation: Conversation = {
-      id: createId('conversation'),
-      title: '新会话',
-      summary: '等待输入问题',
-      updatedAt: '刚刚',
-      messages: [],
+  useEffect(() => {
+    Promise.all([listModelConfigurations(), listChatConversations()])
+      .then(([modelItems, conversationItems]) => {
+        const enabled = modelItems.filter((item) => item.category === 'LLM' && item.enabled && item.keyConfigured)
+        setModels(modelItems)
+        setConversations(conversationItems)
+        setActiveId(conversationItems[0]?.id ?? '')
+        setSelectedModelId(conversationItems[0]?.modelConfigurationId && enabled.some((item) => item.id === conversationItems[0].modelConfigurationId)
+          ? conversationItems[0].modelConfigurationId
+          : enabled[0]?.id ?? '')
+      })
+      .catch((error) => setErrorMessage(getApiErrorMessage(error, '无法加载通用聊天数据')))
+      .finally(() => setLoading(false))
+  }, [])
+
+  useEffect(() => {
+    if (!activeId) {
+      setMessages([])
+      setToolStatus(null)
+      return
     }
+    if (sending) return
+    setServerContextTokens(null)
+    listChatMessages(activeId)
+      .then(setMessages)
+      .catch((error) => setErrorMessage(getApiErrorMessage(error, '无法加载会话消息')))
+  }, [activeId, sending])
+
+  useEffect(() => {
+    const conversationModelId = activeConversation?.modelConfigurationId
+    if (conversationModelId && availableModels.some((item) => item.id === conversationModelId)) {
+      setSelectedModelId(conversationModelId)
+    } else if (!selectedModelId || !availableModels.some((item) => item.id === selectedModelId)) {
+      setSelectedModelId(availableModels[0]?.id ?? '')
+    }
+  }, [activeConversation?.modelConfigurationId, availableModels, selectedModelId])
+
+  useEffect(() => {
+    if (!modelPickerOpen) return
+    function closeOnOutsideClick(event: MouseEvent) {
+      if (!modelPickerRef.current?.contains(event.target as Node)) setModelPickerOpen(false)
+    }
+    function closeOnEscape(event: globalThis.KeyboardEvent) {
+      if (event.key === 'Escape') setModelPickerOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [modelPickerOpen])
+
+  useEffect(() => {
+    messageScrollRef.current?.scrollTo({ top: messageScrollRef.current.scrollHeight, behavior: 'smooth' })
+  }, [messages])
+
+  useEffect(() => () => eventSourceRef.current?.close(), [])
+
+  async function createConversation() {
+    if (sending) return
+    try {
+      setErrorMessage('')
+      const conversation = await createChatConversation({ modelConfigurationId: selectedModel?.id })
+      setConversations((current) => [conversation, ...current])
+      setActiveId(conversation.id)
+      setMessages([])
+      setDraft('')
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, '新建会话失败'))
+    }
+  }
+
+  async function removeConversation(id: string) {
+    if (sending && id === activeId) return
+    try {
+      await deleteChatConversation(id)
+      setConversations((current) => {
+        const next = current.filter((conversation) => conversation.id !== id)
+        if (id === activeId) setActiveId(next[0]?.id ?? '')
+        return next
+      })
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, '删除会话失败'))
+    }
+  }
+
+  async function selectModel(model: ModelConfiguration) {
+    setSelectedModelId(model.id)
+    setModelPickerOpen(false)
+    if (!activeConversation) return
+    try {
+      const updated = await updateChatConversation(activeConversation.id, { modelConfigurationId: model.id })
+      setConversations((current) => current.map((item) => item.id === updated.id ? updated : item))
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, '保存会话模型失败'))
+    }
+  }
+
+  async function resolveConversation(): Promise<ChatConversation> {
+    if (activeConversation) return activeConversation
+    const conversation = await createChatConversation({ modelConfigurationId: selectedModel?.id })
     setConversations((current) => [conversation, ...current])
     setActiveId(conversation.id)
-    setDraft('')
+    return conversation
   }
 
-  function deleteConversation(id: string) {
-    setConversations((current) => {
-      const next = current.filter((conversation) => conversation.id !== id)
-      if (id === activeId) setActiveId(next[0]?.id ?? '')
-      return next
-    })
-  }
-
-  function sendMessage(content = draft) {
+  async function sendMessage(content = draft) {
     const text = content.trim()
-    if (!text) return
-
-    if (!activeConversation) {
-      const message: ChatMessage = {
-        id: createId('message'),
-        role: 'user',
-        content: text,
-        time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
-      }
-      const conversation: Conversation = {
-        id: createId('conversation'),
-        title: text.slice(0, 18),
-        summary: text,
-        updatedAt: '刚刚',
-        messages: [message],
-      }
-      setConversations([conversation])
-      setActiveId(conversation.id)
-      setDraft('')
+    if (!text || sending) return
+    if (!selectedModel) {
+      setErrorMessage('请先在服务配置中添加并启用一个已配置 API Key 的大语言模型')
       return
     }
 
-    const message: ChatMessage = {
-      id: createId('message'),
-      role: 'user',
-      content: text,
-      time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
-    }
+    try {
+      setSending(true)
+      setErrorMessage('')
+      setDraft('')
+      setServerContextTokens(null)
+      setToolStatus(null)
+      const conversation = await resolveConversation()
+      const result = await startChatRun(conversation.id, {
+        content: text,
+        parts: [{ type: 'text', content: text }],
+        modelConfigurationId: selectedModel.id,
+        webSearchEnabled: webSearch,
+      })
+      const streamingId = `stream-${result.run.id}`
+      const streamingMessage: ChatMessage = {
+        id: streamingId,
+        conversationId: conversation.id,
+        sequence: result.userMessage.sequence + 1,
+        role: 'ASSISTANT',
+        content: '',
+        parts: [{ type: 'text', content: '' }],
+        status: 'STREAMING',
+        metadata: { runId: result.run.id },
+        createdAt: new Date().toISOString(),
+      }
+      setMessages((current) => [...current, result.userMessage, streamingMessage])
+      setConversations((current) => current.map((item) => item.id === conversation.id ? {
+        ...item,
+        title: item.messageCount === 0 ? text.slice(0, 18) : item.title,
+        summary: text.slice(0, 160),
+        modelConfigurationId: selectedModel.id,
+        messageCount: item.messageCount + 1,
+        lastMessageAt: result.userMessage.createdAt,
+        updatedAt: result.userMessage.createdAt,
+      } : item))
+      setActiveRunId(result.run.id)
 
-    setConversations((current) => current.map((conversation) => (
-      conversation.id === activeConversation.id
-        ? {
-            ...conversation,
-            title: conversation.messages.length === 0 ? text.slice(0, 18) : conversation.title,
-            summary: text,
-            updatedAt: '刚刚',
-            messages: [...conversation.messages, message],
-          }
-        : conversation
-    )))
-    setDraft('')
+      eventSourceRef.current?.close()
+      eventSourceRef.current = subscribeChatRun(result.run.id, {
+        onContext: (payload) => setServerContextTokens(payload.estimatedTokens),
+        onDelta: ({ delta }) => {
+          setMessages((current) => current.map((message) => message.id === streamingId
+            ? {
+                ...message,
+                content: message.content + delta,
+                parts: [{ type: 'text', content: message.content + delta }],
+              }
+            : message))
+        },
+        onToolStarted: ({ toolName }) => {
+          setToolStatus({
+            phase: 'running',
+            title: toolName === 'delegate_web_search' ? '正在委派网络搜索子代理' : toolName === 'web_search' ? '正在联网搜索' : '正在调用工具',
+            detail: toolName === 'delegate_web_search' ? '模型将按任务复杂度选择 1–3 个子代理，每个随机调用 3 个搜索服务' : undefined,
+          })
+        },
+        onToolCompleted: ({ status, metadata }) => {
+          const succeeded = status.toLowerCase() === 'success'
+          const provider = metadata?.successfulProviders?.join(' + ') || metadata?.provider
+          const total = metadata?.total
+          const intersectionTotal = metadata?.intersectionTotal
+          const averageMatchScore = metadata?.averageMatchScore
+          const successfulSubAgents = metadata?.successfulSubAgents
+          const subAgentCount = metadata?.subAgentCount
+          const apiCallCount = metadata?.apiCallCount
+          const duration = metadata?.durationMs
+          const details = [
+            typeof successfulSubAgents === 'number' && typeof subAgentCount === 'number'
+              ? `${successfulSubAgents}/${subAgentCount} 个子代理完成`
+              : '',
+            typeof apiCallCount === 'number' ? `${apiCallCount} 次搜索 API 调用` : '',
+            provider,
+            typeof intersectionTotal === 'number' ? `${intersectionTotal} 条多源交集` : '',
+            typeof total === 'number' ? `${total} 条结果` : '',
+            typeof averageMatchScore === 'number' ? `平均符合度 ${averageMatchScore}%` : '',
+            typeof duration === 'number' ? `${duration} ms` : '',
+          ].filter(Boolean).join(' · ')
+          setToolStatus({
+            phase: succeeded ? 'success' : 'error',
+            title: succeeded ? '联网搜索完成' : '联网搜索失败',
+            detail: details || metadata?.query,
+          })
+        },
+        onCompleted: ({ message }) => {
+          setMessages((current) => current.map((item) => item.id === streamingId ? message : item))
+          setConversations((current) => current.map((item) => item.id === conversation.id ? {
+            ...item,
+            summary: message.content.slice(0, 160),
+            messageCount: item.messageCount + 1,
+            lastMessageAt: message.createdAt,
+            updatedAt: message.createdAt,
+          } : item))
+          finishStreaming()
+        },
+        onFailed: ({ message }) => {
+          setMessages((current) => current.map((item) => item.id === streamingId
+            ? { ...item, content: message, parts: [{ type: 'text', content: message }], status: 'FAILED' }
+            : item))
+          setErrorMessage(message)
+          finishStreaming()
+        },
+        onCancelled: () => {
+          setMessages((current) => current.map((item) => item.id === streamingId
+            ? {
+                ...item,
+                content: item.content || '已停止生成',
+                parts: [{ type: 'text', content: item.content || '已停止生成' }],
+                status: 'CANCELLED',
+              }
+            : item))
+          finishStreaming()
+        },
+      })
+    } catch (error) {
+      setSending(false)
+      setActiveRunId('')
+      setDraft(text)
+      setErrorMessage(getApiErrorMessage(error, '发送消息失败'))
+    }
+  }
+
+  function finishStreaming() {
+    eventSourceRef.current?.close()
+    eventSourceRef.current = null
+    setSending(false)
+    setActiveRunId('')
+  }
+
+  async function stopRun() {
+    if (!activeRunId) return
+    try {
+      await cancelChatRun(activeRunId)
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, '停止生成失败'))
+    }
   }
 
   function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault()
-      sendMessage()
+      void sendMessage()
     }
   }
 
@@ -169,34 +558,45 @@ export function ChatView() {
     <section className="chat-view">
       <aside className="conversation-pane" aria-label="会话列表">
         <div className="conversation-pane-heading">
-          <div>
-            <span className="eyebrow">CONVERSATIONS</span>
-            <h2>通用聊天</h2>
-          </div>
-          <Button shape="square" theme="primary" aria-label="新建会话" icon={<AddIcon />} onClick={createConversation} />
+          <h2>会话</h2>
+          <Button shape="square" variant="text" aria-label="新建会话" title="新建会话" icon={<AddIcon />} disabled={sending} onClick={() => void createConversation()} />
+        </div>
+
+        <div className="conversation-search">
+          <Input
+            size="small"
+            clearable
+            value={conversationQuery}
+            placeholder="搜索会话"
+            prefixIcon={<SearchIcon />}
+            onChange={setConversationQuery}
+          />
         </div>
 
         <div className="conversation-list">
-          {conversations.map((conversation) => (
+          {loading && <span className="conversation-loading">正在读取本地会话...</span>}
+          {!loading && visibleConversations.length === 0 && (
+            <span className="conversation-loading">{conversationQuery ? '没有匹配的会话' : '还没有会话'}</span>
+          )}
+          {!loading && visibleConversations.map((conversation) => (
             <button
               className={`conversation-item ${conversation.id === activeId ? 'is-active' : ''}`}
               key={conversation.id}
               type="button"
-              onClick={() => setActiveId(conversation.id)}
+              onClick={() => !sending && setActiveId(conversation.id)}
             >
-              <span className="conversation-icon"><ChatBubbleIcon /></span>
               <span className="conversation-copy">
                 <strong>{conversation.title}</strong>
-                <small>{conversation.summary}</small>
+                <small>{conversation.summary || '等待输入问题'}</small>
               </span>
-              <span className="conversation-meta">{conversation.updatedAt}</span>
+              <span className="conversation-meta">{formatConversationTime(conversation.lastMessageAt || conversation.updatedAt)}</span>
             </button>
           ))}
         </div>
 
         <div className="conversation-footer">
-          <span><CheckCircleIcon /> 会话保存在本机</span>
-          <strong>{conversations.length} 个会话</strong>
+          <span><CheckCircleIcon /> 已保存在本机</span>
+          <strong>{conversations.length}</strong>
         </div>
       </aside>
 
@@ -204,42 +604,42 @@ export function ChatView() {
         <header className="chat-toolbar">
           <div className="chat-title">
             <strong>{activeConversation?.title ?? '新会话'}</strong>
-            <span>独立于学习任务的通用助手</span>
+            <span>{sending ? '正在生成回复' : '通用助手'}</span>
           </div>
           <div className="chat-toolbar-actions">
-            <label className="model-picker">
-              <span>模型</span>
-              <select value={model} onChange={(event) => setModel(event.target.value)}>
-                <option>默认大语言模型</option>
-                <option>OpenAI 协议模型</option>
-                <option>Anthropic 协议模型</option>
-                <option>Gemini 协议模型</option>
-              </select>
-            </label>
+            <div className={`context-window ${compressionPending ? 'is-compression-pending' : ''}`} title={`当前估算 ${contextTokens.toLocaleString()} Token；达到 ${compressionWindow.toLocaleString()} Token 后触发自动压缩`}>
+              <span className="context-window-label">{formatTokens(contextTokens)} / {formatTokens(contextWindow)}</span>
+              <span className="context-window-track">
+                <i style={{ width: `${contextUsage}%` }} />
+                <b style={{ left: `${compressionPoint}%` }} />
+              </span>
+            </div>
             <Button
               shape="square"
               variant="text"
               aria-label="删除当前会话"
               icon={<DeleteIcon />}
-              disabled={!activeConversation}
-              onClick={() => activeConversation && deleteConversation(activeConversation.id)}
+              disabled={!activeConversation || sending}
+              onClick={() => activeConversation && void removeConversation(activeConversation.id)}
             />
-            <Button shape="square" variant="text" aria-label="更多会话操作" icon={<MoreIcon />} />
           </div>
         </header>
 
-        <div className="message-scroll">
-          {activeConversation && activeConversation.messages.length > 0 ? (
+        <div className="message-scroll" ref={messageScrollRef}>
+          {messages.length > 0 ? (
             <div className="message-list">
-              {activeConversation.messages.map((message) => (
-                <article className={`message-row ${message.role}`} key={message.id}>
-                  {message.role === 'assistant' && <div className="assistant-mark">AI</div>}
+              {messages.map((message) => (
+                <article className={`message-row ${message.role.toLowerCase()} ${message.status.toLowerCase()}`} key={message.id}>
+                  {message.role === 'ASSISTANT' && <div className="assistant-mark">AI</div>}
                   <div className="message-content">
                     <div className="message-label">
-                      <strong>{message.role === 'assistant' ? '本地助手' : '你'}</strong>
-                      <span>{message.time}</span>
+                      <strong>{message.role === 'ASSISTANT' ? '本地助手' : '你'}</strong>
+                      <span>{formatMessageTime(message.createdAt)}</span>
+                      {message.status === 'STREAMING' && <span className="streaming-status">生成中</span>}
                     </div>
-                    <p>{message.content}</p>
+                    {message.content || message.parts?.length ? (
+                      <StructuredMessageContent message={message} />
+                    ) : <p>{message.status === 'STREAMING' ? '正在思考...' : ''}</p>}
                   </div>
                 </article>
               ))}
@@ -252,7 +652,7 @@ export function ChatView() {
               <p>日常问答、内容创作、资料分析和开放式任务都可以从这里开始。</p>
               <div className="starter-prompts">
                 {starterPrompts.map((prompt) => (
-                  <button key={prompt} type="button" onClick={() => sendMessage(prompt)}>{prompt}</button>
+                  <button key={prompt} type="button" disabled={sending} onClick={() => void sendMessage(prompt)}>{prompt}</button>
                 ))}
               </div>
             </div>
@@ -260,26 +660,101 @@ export function ChatView() {
         </div>
 
         <footer className="composer-shell">
-          <Textarea
-            className="chat-composer"
-            autosize={{ minRows: 2, maxRows: 6 }}
-            value={draft}
-            placeholder="输入消息，Enter 发送，Shift + Enter 换行"
-            onChange={(value) => setDraft(value)}
-            onKeydown={(_, context) => handleComposerKeyDown(context.e)}
-          />
-          <div className="composer-actions">
-            <div className="composer-tools">
-              <Button shape="square" variant="text" aria-label="添加附件" icon={<AttachIcon />} />
-              <label className="search-toggle">
-                <InternetIcon />
-                <span>联网搜索</span>
-                <Switch size="small" value={webSearch} onChange={setWebSearch} />
-              </label>
-              {webSearch && <Tag theme="primary" variant="light">搜索已启用</Tag>}
+          <div className="composer-frame">
+            {errorMessage && <div className="chat-error" role="alert">{errorMessage}</div>}
+            {toolStatus && (
+              <div className={`chat-tool-status is-${toolStatus.phase}`} role="status">
+                <span className="chat-tool-status-icon">
+                  {toolStatus.phase === 'success' ? <CheckCircleIcon /> : toolStatus.phase === 'error' ? <StopCircleIcon /> : <InternetIcon />}
+                </span>
+                <span className="chat-tool-status-copy">
+                  <strong>{toolStatus.title}</strong>
+                  {toolStatus.detail && <small>{toolStatus.detail}</small>}
+                </span>
+              </div>
+            )}
+            <Textarea
+              className="chat-composer"
+              autosize={{ minRows: 2, maxRows: 6 }}
+              value={draft}
+              disabled={sending}
+              placeholder="给本地助手发送消息"
+              onChange={(value) => setDraft(value)}
+              onKeydown={(_, context) => handleComposerKeyDown(context.e)}
+            />
+            <div className="composer-actions">
+              <div className="composer-tools">
+                <div className={`model-picker ${modelPickerOpen ? 'is-open' : ''}`} ref={modelPickerRef}>
+                  <button
+                    className="model-picker-trigger"
+                    type="button"
+                    aria-haspopup="listbox"
+                    aria-expanded={modelPickerOpen}
+                    disabled={availableModels.length === 0 || sending}
+                    onClick={() => setModelPickerOpen((current) => !current)}
+                  >
+                    <span className="model-picker-mark">{protocolCode(selectedModel)}</span>
+                    <span className="model-picker-current">
+                      <strong>{selectedModel?.name ?? '选择模型'}</strong>
+                    </span>
+                    <ChevronDownIcon className="model-picker-chevron" />
+                  </button>
+                  {modelPickerOpen && (
+                    <div className="model-picker-popover" role="listbox" aria-label="选择对话模型">
+                      <div className="model-picker-heading">
+                        <strong>选择对话模型</strong>
+                        <span>{availableModels.length} 个可用</span>
+                      </div>
+                      <div className="model-picker-list">
+                        {availableModels.map((model) => (
+                          <button
+                            className={`model-picker-option ${model.id === selectedModel?.id ? 'is-selected' : ''}`}
+                            type="button"
+                            role="option"
+                            aria-selected={model.id === selectedModel?.id}
+                            key={model.id}
+                            onClick={() => void selectModel(model)}
+                          >
+                            <span className="model-picker-mark">{protocolCode(model)}</span>
+                            <span className="model-picker-option-copy">
+                              <span className="model-picker-option-title">
+                                <strong>{model.name}</strong>
+                                {model.id === selectedModel?.id && <CheckCircleIcon />}
+                              </span>
+                              <code>{model.modelId}</code>
+                              <span className="model-picker-meta">
+                                <small>{protocolLabel(model)}</small>
+                                <small>{formatTokens(model.contextWindow ?? 128000)} 上下文</small>
+                                {model.supportsImages && <small className="supports-images"><ImageIcon /> 图片</small>}
+                              </span>
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <Button shape="square" variant="text" aria-label="添加附件" icon={<AttachIcon />} disabled title="附件工具将在后续阶段接入" />
+                <Button
+                  className={`web-search-toggle ${webSearch ? 'is-active' : ''}`}
+                  shape="square"
+                  variant="text"
+                  aria-label={webSearch ? '禁止模型联网搜索' : '允许模型联网搜索'}
+                  aria-pressed={webSearch}
+                  icon={<InternetIcon />}
+                  disabled={sending}
+                  title={webSearch ? '模型可自行判断是否联网搜索' : '允许模型自行判断是否联网搜索'}
+                  onClick={() => setWebSearch((current) => !current)}
+                />
+              </div>
+              {sending ? (
+                <Button shape="circle" theme="danger" variant="outline" aria-label="停止生成" icon={<StopCircleIcon />} onClick={() => void stopRun()} />
+              ) : (
+                <Button shape="circle" theme="primary" aria-label="发送消息" icon={<SendIcon />} disabled={!draft.trim() || !selectedModel} onClick={() => void sendMessage()} />
+              )}
             </div>
-            <Button theme="primary" icon={<SendIcon />} disabled={!draft.trim()} onClick={() => sendMessage()}>发送</Button>
           </div>
+          <p className="composer-hint">Enter 发送，Shift + Enter 换行</p>
         </footer>
       </div>
     </section>
