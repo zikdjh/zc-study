@@ -9,7 +9,7 @@ dependencies = [
     "sqlalchemy>=2.0.43,<3.0",
     "pydantic-settings>=2.10,<3.0",
     "diskcache>=5.6,<6.0",
-    "agentscope>=1.0,<2.0",
+    "agentscope[model-gemini]==2.0.6",
 ]
 
 [dependency-groups]

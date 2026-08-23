@@ -14,7 +14,17 @@ from .learning import (
     ProfileSnapshotModel,
     TutorSessionModel,
 )
+from .model_configuration import ModelConfigurationModel
 from .theme import ThemeConfigurationModel
+from .system_setting import SystemSettingModel
+from .chat import (
+    ChatAttachmentModel,
+    ChatContextSnapshotModel,
+    ChatConversationModel,
+    ChatMessageModel,
+    ChatRunModel,
+    ChatToolInvocationModel,
+)
 
 __all__ = [
     "AssessmentReportModel",
@@ -24,10 +34,18 @@ __all__ = [
     "LearningPathModel",
     "LearningPathNodeModel",
     "LearningProfileModel",
+    "ModelConfigurationModel",
     "ProfileCategoryModel",
     "ProfileResourceLinkModel",
     "ProfileSignalModel",
     "ProfileSnapshotModel",
     "TutorSessionModel",
     "ThemeConfigurationModel",
+    "SystemSettingModel",
+    "ChatAttachmentModel",
+    "ChatContextSnapshotModel",
+    "ChatConversationModel",
+    "ChatMessageModel",
+    "ChatRunModel",
+    "ChatToolInvocationModel",
 ]

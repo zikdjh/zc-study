@@ -14,7 +14,9 @@ from .learning import (
     ProfileSnapshot,
     TutorSession,
 )
+from .ocr import OcrMode, OcrRecognitionRequest, OcrRecognitionResult
 from .theme import ThemeConfiguration
+from .chat import ChatAgentEvent, ChatContentPart, ChatConversation, ChatMessage, ChatModelRuntimeInfo, ChatRun
 
 __all__ = [
     "AssessmentReport",
@@ -30,4 +32,13 @@ __all__ = [
     "ProfileSnapshot",
     "TutorSession",
     "ThemeConfiguration",
+    "OcrMode",
+    "OcrRecognitionRequest",
+    "OcrRecognitionResult",
+    "ChatAgentEvent",
+    "ChatContentPart",
+    "ChatConversation",
+    "ChatMessage",
+    "ChatModelRuntimeInfo",
+    "ChatRun",
 ]
