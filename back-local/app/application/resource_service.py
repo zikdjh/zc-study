@@ -8,6 +8,7 @@ from typing import Any, BinaryIO
 from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
+from app.application.resource_index_service import ResourceIndexService
 from app.domain.ports.local_file_storage import LocalFileStoragePort
 from app.domain.ports.remote_resource_fetcher import RemoteResourceFetcherPort
 from app.infrastructure.persistence.repositories.resource_repository import ResourceRepository
@@ -40,10 +41,12 @@ class ResourceService:
         repository: ResourceRepository,
         file_storage: LocalFileStoragePort,
         remote_fetcher: RemoteResourceFetcherPort,
+        index_service: ResourceIndexService | None = None,
     ) -> None:
         self.repository = repository
         self.file_storage = file_storage
         self.remote_fetcher = remote_fetcher
+        self.index_service = index_service
 
     def list_resources(self, **filters: str | None) -> list[dict[str, Any]]:
         return [self.to_dict(item) for item in self.repository.list(**filters)]
@@ -59,7 +62,9 @@ class ResourceService:
             existing = self.repository.get_by_canonical_url(str(canonical_url))
             if existing:
                 return self.to_dict(existing)
-        return self.to_dict(self.repository.create(normalized))
+        result = self.to_dict(self.repository.create(normalized))
+        self._index_best_effort(result)
+        return result
 
     def import_local_file(
         self,
@@ -93,7 +98,9 @@ class ResourceService:
             "resource_metadata": {"originalFileName": stored.original_name},
         }
         try:
-            return self.to_dict(self.repository.create(self._normalize_values(values)))
+            result = self.to_dict(self.repository.create(self._normalize_values(values)))
+            self._index_best_effort(result)
+            return result
         except Exception:
             self.file_storage.delete(stored.relative_path)
             raise
@@ -101,7 +108,10 @@ class ResourceService:
     def update_resource(self, resource_id: str, values: dict[str, Any]) -> dict[str, Any] | None:
         normalized = self._normalize_values(values, partial=True)
         resource = self.repository.update(resource_id, normalized)
-        return self.to_dict(resource) if resource else None
+        result = self.to_dict(resource) if resource else None
+        if result:
+            self._index_best_effort(result)
+        return result
 
     def save_remote_locally(self, resource_id: str) -> dict[str, Any] | None:
         resource = self.repository.get(resource_id)
@@ -144,7 +154,9 @@ class ResourceService:
         if updated is None:
             self.file_storage.delete(stored.relative_path)
             return None
-        return self.to_dict(updated)
+        result = self.to_dict(updated)
+        self._index_best_effort(result)
+        return result
 
     def remove_local_copy(self, resource_id: str) -> dict[str, Any] | None:
         resource = self.repository.get(resource_id)
@@ -172,7 +184,9 @@ class ResourceService:
         if updated is None:
             return None
         self.file_storage.delete(resource.relative_path)
-        return self.to_dict(updated)
+        result = self.to_dict(updated)
+        self._index_best_effort(result)
+        return result
 
     def delete_resource(self, resource_id: str) -> bool:
         resource = self.repository.get(resource_id)
@@ -180,7 +194,10 @@ class ResourceService:
             return False
         if resource.storage_mode == "LOCAL_FILE" and resource.relative_path:
             self.file_storage.delete(resource.relative_path)
-        return self.repository.delete(resource_id) is not None
+        deleted = self.repository.delete(resource_id) is not None
+        if deleted and self.index_service:
+            self.index_service.remove(resource_id)
+        return deleted
 
     def open_resource(self, resource_id: str) -> dict[str, Any] | None:
         resource = self.repository.get(resource_id)
@@ -238,6 +255,10 @@ class ResourceService:
             if item.relative_path
         }
         return self.file_storage.cleanup_orphans(referenced_paths)
+
+    def _index_best_effort(self, resource: dict[str, Any]) -> None:
+        if self.index_service:
+            self.index_service.index(resource)
 
     @staticmethod
     def _normalize_values(values: dict[str, Any], partial: bool = False) -> dict[str, Any]:

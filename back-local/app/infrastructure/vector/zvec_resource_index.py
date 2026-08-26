@@ -7,6 +7,7 @@ features when the optional native Zvec wheel is not installed.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from importlib.util import find_spec
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +19,9 @@ class ZvecResourceIndex:
     def __init__(self, path: str | Path = "data/vectors/resource") -> None:
         self.path = Path(path)
         self._collection: Any | None = None
+
+    def is_available(self) -> bool:
+        return find_spec("zvec") is not None
 
     def upsert(
         self,

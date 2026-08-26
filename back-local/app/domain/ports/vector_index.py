@@ -7,6 +7,8 @@ from typing import Any, Protocol
 
 
 class VectorIndexPort(Protocol):
+    def is_available(self) -> bool: ...
+
     def upsert(
         self,
         *,

@@ -18,6 +18,7 @@ from app.application.chat_events import ChatEventBroker
 from app.application.chat_run_service import ChatRunService
 from app.application.model_configuration_service import ModelConfigurationService
 from app.application.ocr_tool_service import OcrToolService
+from app.application.resource_index_service import ResourceIndexService
 from app.application.resource_service import ResourceService
 from app.application.resource_tool_service import ResourceToolService
 from app.application.theme_service import ThemeService
@@ -36,11 +37,17 @@ from app.infrastructure.persistence.repositories.model_configuration_repository 
 from app.infrastructure.persistence.repositories.resource_repository import ResourceRepository
 from app.infrastructure.persistence.repositories.theme_repository import SqliteThemeRepository
 from app.infrastructure.persistence.repositories.system_setting_repository import SystemSettingRepository
-from app.infrastructure.providers import ModelRuntimeFactory, SiliconFlowOcrAdapter
+from app.infrastructure.providers import (
+    ModelRuntimeFactory,
+    SiliconFlowEmbeddingAdapter,
+    SiliconFlowOcrAdapter,
+    SiliconFlowRerankerAdapter,
+)
 from app.infrastructure.providers.remote_resource_fetcher import SafeRemoteResourceFetcher
 from app.agents import AgentScopeChatAgent
 from app.infrastructure.security import SecretCipher
 from app.infrastructure.storage import LocalFileStorage
+from app.infrastructure.vector import ZvecResourceIndex
 
 engine = create_sqlite_engine()
 run_migrations()
@@ -62,13 +69,24 @@ ocr_tool_service = OcrToolService(
     SiliconFlowOcrAdapter(),
     system_settings_service,
 )
+resource_index_service = ResourceIndexService(
+    system_settings_service,
+    SiliconFlowEmbeddingAdapter(),
+    SiliconFlowRerankerAdapter(),
+    ZvecResourceIndex(),
+)
 resource_service = ResourceService(
     ResourceRepository(create_session_factory(engine)),
     LocalFileStorage(),
     SafeRemoteResourceFetcher(),
+    resource_index_service,
 )
 resource_service.cleanup_orphans()
-resource_tool_service = ResourceToolService(resource_service, ocr_tool_service)
+resource_tool_service = ResourceToolService(
+    resource_service,
+    ocr_tool_service,
+    resource_index_service,
+)
 chat_repository = ChatRepository(create_session_factory(engine))
 chat_event_broker = ChatEventBroker()
 chat_agent = AgentScopeChatAgent(

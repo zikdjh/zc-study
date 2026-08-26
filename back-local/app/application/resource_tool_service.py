@@ -5,26 +5,43 @@ from __future__ import annotations
 from typing import Any
 
 from app.application.ocr_tool_service import OcrToolService
+from app.application.resource_index_service import ResourceIndexService
 from app.application.resource_service import ResourceService
 
 
 class ResourceToolService:
-    def __init__(self, resources: ResourceService, ocr: OcrToolService) -> None:
+    def __init__(
+        self,
+        resources: ResourceService,
+        ocr: OcrToolService,
+        resource_index: ResourceIndexService | None = None,
+    ) -> None:
         self.resources = resources
         self.ocr = ocr
+        self.resource_index = resource_index
 
     def search(self, query: str, resource_type: str | None = None, limit: int = 8) -> dict[str, Any]:
         keyword = query.strip()
         if not keyword:
             raise ValueError("资源检索关键词不能为空")
-        items = self.resources.list_resources(
-            query=keyword,
+        limit = max(1, min(limit, 20))
+        candidates = self.resources.list_resources(
             resource_type=resource_type.upper() if resource_type else None,
             resource_status="ACTIVE",
-        )[: max(1, min(limit, 20))]
+        )
+        items = self.resource_index.search(keyword, candidates, limit) if self.resource_index else None
+        mode = "semantic"
+        if items is None:
+            items = self.resources.list_resources(
+                query=keyword,
+                resource_type=resource_type.upper() if resource_type else None,
+                resource_status="ACTIVE",
+            )[:limit]
+            mode = "keyword"
         return {
             "query": keyword,
             "total": len(items),
+            "mode": mode,
             "resources": [self._summary(item) for item in items],
         }
 

@@ -57,6 +57,7 @@ class ResourceToolBase(ToolBase):
             "resourceId": resource.get("id") if isinstance(resource, dict) else payload.get("id"),
             "total": payload.get("total"),
             "source": payload.get("source"),
+            "searchMode": payload.get("mode"),
             "modelId": payload.get("modelId"),
         }
 
