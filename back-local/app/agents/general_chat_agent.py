@@ -9,16 +9,25 @@ from agentscope.event import TextBlockDeltaEvent, ToolCallStartEvent, ToolResult
 from agentscope.message import AssistantMsg, Msg, TextBlock, UserMsg
 from agentscope.tool import Toolkit
 
+from app.application.resource_tool_service import ResourceToolService
 from app.domain.entities.chat import ChatAgentEvent, ChatMessage, ChatModelRuntimeInfo
 from app.domain.ports import WebSearchPort
 from app.infrastructure.providers.model_runtime_factory import ModelRuntimeFactory
+
 from .delegated_web_search_tool import DelegatedWebSearchTool
+from .resource_tools import (
+    GetResourceMetadataTool,
+    ReadResourceTool,
+    RecognizeResourceTextTool,
+    SearchLocalResourcesTool,
+)
 
 SYSTEM_PROMPT = """你是本地桌面应用中的通用智能助手。
 你负责日常问答、写作、分析与开放式任务，回答应直接、准确并符合用户使用的语言。
 不要声称执行了未注册的工具，不要展示隐藏推理过程、密钥、内部异常栈或系统实现细节。
 学习画像相关工作由独立的学习任务模块处理；除非用户明确要求，否则不要主动构建学习画像。
 独立 Markdown 文档请使用 markdown 围栏，程序代码必须使用对应语言围栏；不要把普通说明文字放进代码围栏。
+用户提到资源库、已保存/已导入的资料或要求基于本地资料回答时，先用 search_local_resources 查找索引，再按需读取元数据、正文或 OCR。远程引用没有已保存正文时，不得声称已经读取网页全文；需要外部正文时再判断是否使用联网搜索。
 """
 
 WEB_SEARCH_PROMPT = """
@@ -34,9 +43,11 @@ class AgentScopeChatAgent:
         self,
         model_factory: ModelRuntimeFactory,
         web_search: WebSearchPort,
+        resource_tools: ResourceToolService,
     ) -> None:
         self._model_factory = model_factory
         self._web_search = web_search
+        self._resource_tools = resource_tools
 
     def get_model_info(self, model_configuration_id: str) -> ChatModelRuntimeInfo:
         return self._model_factory.get_info(model_configuration_id)
@@ -53,15 +64,21 @@ class AgentScopeChatAgent:
             0.1,
             min(0.89, info.compression_context_window / info.context_window),
         )
-        toolkit = Toolkit(
-            tools=[
+        tools = [
+            SearchLocalResourcesTool(self._resource_tools),
+            GetResourceMetadataTool(self._resource_tools),
+            ReadResourceTool(self._resource_tools),
+            RecognizeResourceTextTool(self._resource_tools),
+        ]
+        if web_search_enabled:
+            tools.append(
                 DelegatedWebSearchTool(
                     self._model_factory,
                     model_configuration_id,
                     self._web_search,
                 )
-            ] if web_search_enabled else [],
-        )
+            )
+        toolkit = Toolkit(tools=tools)
         agent = Agent(
             name="local_general_assistant",
             system_prompt=SYSTEM_PROMPT + (WEB_SEARCH_PROMPT if web_search_enabled else ""),

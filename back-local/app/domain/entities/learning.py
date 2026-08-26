@@ -123,11 +123,18 @@ class KnowledgeResource:
     id: UUID = field(default_factory=uuid4)
     resource_type: str = "DOCUMENT"
     origin: str = "GENERATED"
+    storage_mode: str = "REMOTE_REFERENCE"
     status: str = "ACTIVE"
     title: str = ""
     summary: str | None = None
     content: str | None = None
     relative_path: str | None = None
+    source_url: str | None = None
+    canonical_url: str | None = None
+    source_site: str | None = None
+    author: str | None = None
+    published_at: str | None = None
+    preview_url: str | None = None
     thumbnail_path: str | None = None
     folder: str | None = None
     tags: list[str] = field(default_factory=list)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from typing import Any
+from typing import Any, ClassVar
 
 from agentscope.agent import Agent, ReActConfig
 from agentscope.message import Msg, TextBlock, ToolResultState, UserMsg
@@ -16,7 +16,6 @@ from app.domain.ports import WebSearchPort
 from app.infrastructure.providers.model_runtime_factory import ModelRuntimeFactory
 
 from .web_search_tool import WebSearchTool
-
 
 SEARCH_WORKER_PROMPT = """你是联网搜索子代理，只负责为主代理搜集和核验外部证据。
 收到任务后必须且只能调用一次 web_search。该工具会随机选择 3 个搜索 API，并完成 URL/标题交集、相关度和符合度计算。
@@ -36,7 +35,7 @@ class DelegatedWebSearchTool(ToolBase):
         "cross-provider intersections and relevance scores, then returns its "
         "evidence report. Compare all returned reports before answering."
     )
-    input_schema = {
+    input_schema: ClassVar[dict[str, Any]] = {
         "type": "object",
         "properties": {
             "query": {
@@ -251,7 +250,44 @@ class DelegatedWebSearchTool(ToolBase):
             "averageMatchScore": round(sum(scores) / len(scores)) if scores else 0,
             "durationMs": duration_ms,
             "workers": workers,
+            "resources": DelegatedWebSearchTool._resource_results(successful),
         }
+
+    @staticmethod
+    def _resource_results(successful: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        resources: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for report in successful:
+            search = report.get("search")
+            if not isinstance(search, dict):
+                continue
+            for item in search.get("results", []):
+                if not isinstance(item, dict):
+                    continue
+                source = str(item.get("sourceUrl") or item.get("url") or "").strip()
+                if not source or source in seen:
+                    continue
+                seen.add(source)
+                resources.append({
+                    "type": "search_result",
+                    "resultKind": item.get("resultKind") or "article",
+                    "title": item.get("title") or "未命名结果",
+                    "url": item.get("url"),
+                    "sourceUrl": item.get("sourceUrl"),
+                    "thumbnailUrl": item.get("thumbnailUrl"),
+                    "sourceName": item.get("sourceName"),
+                    "snippet": item.get("snippet"),
+                    "publishedAt": item.get("publishedAt"),
+                    "metadata": {
+                        "providers": item.get("providers") or [],
+                        "isConsensus": bool(item.get("isConsensus")),
+                        "matchScore": item.get("matchScore"),
+                        "matchLevel": item.get("matchLevel"),
+                    },
+                })
+                if len(resources) >= 12:
+                    return resources
+        return resources
 
     @staticmethod
     def _text_content(message: Msg) -> str:

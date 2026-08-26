@@ -582,6 +582,29 @@
   height: 11px;
 }
 
+.search-result-resource-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.search-result-resource-actions .t-button {
+  min-height: 22px;
+  padding: 2px 5px;
+  color: var(--app-text-muted);
+  font-size: 8px;
+}
+
+.search-result-resource-actions .t-button:hover {
+  color: var(--app-brand);
+}
+
+.search-result-resource-actions .t-icon {
+  width: 11px;
+  height: 11px;
+}
+
 @media (max-width: 1080px) {
   .search-result-card {
     grid-template-columns: 112px minmax(0, 1fr);

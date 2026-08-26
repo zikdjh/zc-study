@@ -15,6 +15,7 @@ import {
   InternetIcon,
   LinkIcon,
   SearchIcon,
+  SaveIcon,
   SendIcon,
   StopCircleIcon,
   VideoIcon,
@@ -34,6 +35,7 @@ import {
   type ChatMessage,
 } from '../../api/chatApi'
 import { listModelConfigurations, type ModelConfiguration } from '../../api/modelConfigurationApi'
+import { createRemoteResource, saveRemoteResourceLocally, type ResourceType } from '../../api/resourceApi'
 import './chat.css'
 
 const ChatMarkdown = lazy(() => import('@tdesign-react/chat').then((module) => ({ default: module.ChatMarkdown })))
@@ -122,6 +124,12 @@ function copyCode(content: string) {
     .catch(() => MessagePlugin.error('复制失败'))
 }
 
+function searchResultResourceType(kind: string): ResourceType {
+  if (kind === 'image') return 'IMAGE'
+  if (kind === 'video') return 'VIDEO'
+  return 'ARTICLE'
+}
+
 type ToolStatus = {
   phase: 'running' | 'success' | 'error'
   title: string
@@ -129,6 +137,43 @@ type ToolStatus = {
 }
 
 function StructuredMessageContent({ message }: { message: ChatMessage }) {
+  const [resourceActions, setResourceActions] = useState<Record<string, 'saving' | 'downloading' | 'saved' | 'local'>>({})
+
+  async function saveSearchResult(part: ChatContentPart, actionKey: string, download: boolean) {
+    const kind = part.resultKind || 'article'
+    const sourceUrl = part.sourceUrl || part.url || ''
+    const mediaUrl = contentPartUrl(part)
+    const resourceUrl = kind === 'image' || kind === 'video' ? mediaUrl || sourceUrl : sourceUrl || mediaUrl
+    if (!sourceUrl && !mediaUrl) return
+    setResourceActions((current) => ({ ...current, [actionKey]: download ? 'downloading' : 'saving' }))
+    try {
+      const resource = await createRemoteResource({
+        title: part.title || part.content || '未命名网络资源',
+        resourceType: searchResultResourceType(kind),
+        sourceUrl: resourceUrl,
+        summary: part.snippet || undefined,
+        sourceSite: part.sourceName || undefined,
+        publishedAt: part.publishedAt || undefined,
+        previewUrl: contentPartUrl(part, true) || (kind === 'image' ? mediaUrl : undefined),
+        tags: ['网络搜索'],
+        metadata: mediaUrl && mediaUrl !== sourceUrl ? { downloadUrl: mediaUrl, originPageUrl: sourceUrl } : undefined,
+      })
+      if (download && resource.storageMode === 'REMOTE_REFERENCE') {
+        await saveRemoteResourceLocally(resource.id)
+      }
+      const state = download || resource.storageMode === 'LOCAL_FILE' ? 'local' : 'saved'
+      setResourceActions((current) => ({ ...current, [actionKey]: state }))
+      MessagePlugin.success(state === 'local' ? '资源已下载到本地' : '资源引用已保存')
+    } catch {
+      setResourceActions((current) => {
+        const next = { ...current }
+        delete next[actionKey]
+        return next
+      })
+      MessagePlugin.error(download ? '本地保存失败，来源可能不允许直接下载' : '保存资源引用失败')
+    }
+  }
+
   return (
     <div className="message-parts">
       {fallbackMessageParts(message).map((part, index) => {
@@ -167,6 +212,8 @@ function StructuredMessageContent({ message }: { message: ChatMessage }) {
           const kind = part.resultKind || 'article'
           const mediaSource = contentPartUrl(part)
           const sourceUrl = part.sourceUrl || part.url || ''
+          const actionKey = sourceUrl || mediaSource || key
+          const actionState = resourceActions[actionKey]
           return (
             <article className={`search-result-card is-${kind}`} key={key}>
               {kind === 'image' && mediaSource && (
@@ -190,6 +237,7 @@ function StructuredMessageContent({ message }: { message: ChatMessage }) {
                   <span>{part.sourceName || '网络来源'}</span>
                   {part.publishedAt && <span>{part.publishedAt}</span>}
                   {sourceUrl && <a href={sourceUrl} target="_blank" rel="noreferrer"><LinkIcon />打开来源</a>}
+                  {(sourceUrl || mediaSource) && <div className="search-result-resource-actions"><Button size="small" variant="text" disabled={Boolean(actionState)} loading={actionState === 'saving'} icon={<SaveIcon />} onClick={() => void saveSearchResult(part, actionKey, false)}>{actionState === 'saved' ? '已保存引用' : actionState === 'local' ? '已在本地' : '保存引用'}</Button><Button size="small" variant="text" disabled={actionState === 'saving' || actionState === 'downloading' || actionState === 'local'} loading={actionState === 'downloading'} icon={<DownloadIcon />} onClick={() => void saveSearchResult(part, actionKey, true)}>{actionState === 'local' ? '已下载' : '下载到本地'}</Button></div>}
                 </div>
               </div>
             </article>

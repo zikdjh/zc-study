@@ -167,6 +167,8 @@ class ChatRunService:
 
             streamed_content = ""
             final_content = ""
+            resource_parts: list[ChatContentPart] = []
+            resource_urls: set[str] = set()
             async for event in self.agent.stream_reply(
                 run.model_configuration_id,
                 messages,
@@ -186,6 +188,15 @@ class ChatRunService:
                     await self.event_broker.publish(run_id, event.type, event.data)
                 elif event.type == "tool.completed":
                     metadata = event.data.get("metadata")
+                    if isinstance(metadata, dict):
+                        for raw_part in metadata.get("resources", []):
+                            if not isinstance(raw_part, dict):
+                                continue
+                            part = ChatContentPart.from_dict(raw_part)
+                            source = part.source_url or part.url or ""
+                            if part.type == "search_result" and source and source not in resource_urls:
+                                resource_urls.add(source)
+                                resource_parts.append(part)
                     status_value = str(event.data.get("status", "UNKNOWN"))
                     summary = (
                         json.dumps(metadata, ensure_ascii=False)[:2000]
@@ -208,7 +219,7 @@ class ChatRunService:
             content = final_content or streamed_content.strip()
             if not content:
                 raise RuntimeError("model returned an empty response")
-            assistant_parts = split_assistant_content(content)
+            assistant_parts = (*split_assistant_content(content), *resource_parts)
             assistant_message = self.repository.append_message(
                 run.conversation_id,
                 "ASSISTANT",

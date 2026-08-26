@@ -9,6 +9,7 @@ from app.api.learning_routes import router as learning_router
 from app.api.chat_routes import router as chat_router
 from app.api.model_configuration_routes import router as model_configuration_router
 from app.api.ocr_routes import router as ocr_router
+from app.api.resource_routes import router as resource_router
 from app.api.response import ApiResponse
 from app.api.theme_routes import router as theme_router
 from app.api.system_settings_routes import router as system_settings_router
@@ -17,6 +18,8 @@ from app.application.chat_events import ChatEventBroker
 from app.application.chat_run_service import ChatRunService
 from app.application.model_configuration_service import ModelConfigurationService
 from app.application.ocr_tool_service import OcrToolService
+from app.application.resource_service import ResourceService
+from app.application.resource_tool_service import ResourceToolService
 from app.application.theme_service import ThemeService
 from app.application.system_settings_service import SystemSettingsService
 from app.application.web_search_service import WebSearchService
@@ -30,11 +33,14 @@ from app.infrastructure.persistence.repositories.chat_repository import ChatRepo
 from app.infrastructure.persistence.repositories.model_configuration_repository import (
     ModelConfigurationRepository,
 )
+from app.infrastructure.persistence.repositories.resource_repository import ResourceRepository
 from app.infrastructure.persistence.repositories.theme_repository import SqliteThemeRepository
 from app.infrastructure.persistence.repositories.system_setting_repository import SystemSettingRepository
 from app.infrastructure.providers import ModelRuntimeFactory, SiliconFlowOcrAdapter
+from app.infrastructure.providers.remote_resource_fetcher import SafeRemoteResourceFetcher
 from app.agents import AgentScopeChatAgent
 from app.infrastructure.security import SecretCipher
+from app.infrastructure.storage import LocalFileStorage
 
 engine = create_sqlite_engine()
 run_migrations()
@@ -56,11 +62,19 @@ ocr_tool_service = OcrToolService(
     SiliconFlowOcrAdapter(),
     system_settings_service,
 )
+resource_service = ResourceService(
+    ResourceRepository(create_session_factory(engine)),
+    LocalFileStorage(),
+    SafeRemoteResourceFetcher(),
+)
+resource_service.cleanup_orphans()
+resource_tool_service = ResourceToolService(resource_service, ocr_tool_service)
 chat_repository = ChatRepository(create_session_factory(engine))
 chat_event_broker = ChatEventBroker()
 chat_agent = AgentScopeChatAgent(
     ModelRuntimeFactory(model_configuration_repository, secret_cipher),
     web_search_service,
+    resource_tool_service,
 )
 chat_run_service = ChatRunService(chat_repository, chat_agent, chat_event_broker)
 
@@ -78,6 +92,7 @@ app.include_router(model_configuration_router, prefix="/api")
 app.include_router(system_settings_router, prefix="/api")
 app.include_router(ocr_router, prefix="/api")
 app.include_router(chat_router, prefix="/api")
+app.include_router(resource_router, prefix="/api")
 
 
 @app.get("/api/health", response_model=ApiResponse[dict[str, str]])

@@ -8,6 +8,7 @@ dependencies = [
     "uvicorn[standard]>=0.35,<1.0",
     "sqlalchemy>=2.0.43,<3.0",
     "pydantic-settings>=2.10,<3.0",
+    "python-multipart>=0.0.20,<1.0",
     "diskcache>=5.6,<6.0",
     "agentscope[model-gemini]==2.0.6",
 ]
