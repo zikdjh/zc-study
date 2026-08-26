@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
 from app.application.system_settings_service import SystemSettingsService
 from app.domain.ports.embedding import EmbeddingPort
 from app.domain.ports.reranker import RerankerPort
+from app.domain.ports.resource_index_jobs import ResourceIndexJobPort
 from app.domain.ports.vector_index import VectorIndexPort
 
 LOGGER = logging.getLogger(__name__)
@@ -24,11 +26,52 @@ class ResourceIndexService:
         embedding: EmbeddingPort,
         reranker: RerankerPort,
         vector_index: VectorIndexPort,
+        jobs: ResourceIndexJobPort,
     ) -> None:
         self.system_settings = system_settings
         self.embedding = embedding
         self.reranker = reranker
         self.vector_index = vector_index
+        self.jobs = jobs
+
+    def enqueue(self, resource_id: str, operation: str = "UPSERT") -> dict[str, Any]:
+        job = self.jobs.enqueue(resource_id, operation)
+        return {
+            "id": job.id,
+            "resourceId": job.resource_id,
+            "operation": job.operation,
+            "status": job.status,
+            "attempts": job.attempts,
+        }
+
+    def process_pending(
+        self,
+        resource_loader: Callable[[str], dict[str, Any] | None],
+        limit: int = 50,
+    ) -> dict[str, Any]:
+        completed = 0
+        failed = 0
+        for job in self.jobs.list_pending(limit):
+            self.jobs.mark_processing(job.id)
+            if job.operation == "DELETE":
+                succeeded = self.remove(job.resource_id)
+            else:
+                resource = resource_loader(job.resource_id)
+                succeeded = self.remove(job.resource_id) if resource is None else self.index(resource)
+            if succeeded:
+                self.jobs.mark_completed(job.id)
+                completed += 1
+            else:
+                self.jobs.mark_failed(job.id, self._unavailable_reason())
+                failed += 1
+        return {"completed": completed, "failed": failed, "status": self.jobs.status_counts()}
+
+    def status(self) -> dict[str, Any]:
+        return {
+            "zvecAvailable": self.vector_index.is_available(),
+            "apiKeyConfigured": bool(self.system_settings.get_siliconflow_api_key()),
+            "jobs": self.jobs.status_counts(),
+        }
 
     def index(self, resource: dict[str, Any]) -> bool:
         text = self._index_text(resource)
@@ -119,3 +162,10 @@ class ResourceIndexService:
         return "\n\n".join(
             str(value).strip() for value in values if value and str(value).strip()
         )[:12000]
+
+    def _unavailable_reason(self) -> str:
+        if not self.vector_index.is_available():
+            return "Zvec SDK 未安装或不可用"
+        if not self.system_settings.get_siliconflow_api_key():
+            return "硅基流动 API Key 未配置"
+        return "向量索引或模型调用失败，请查看后端日志"

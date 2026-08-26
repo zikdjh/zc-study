@@ -35,6 +35,9 @@ from app.infrastructure.persistence.repositories.model_configuration_repository 
     ModelConfigurationRepository,
 )
 from app.infrastructure.persistence.repositories.resource_repository import ResourceRepository
+from app.infrastructure.persistence.repositories.resource_index_job_repository import (
+    ResourceIndexJobRepository,
+)
 from app.infrastructure.persistence.repositories.theme_repository import SqliteThemeRepository
 from app.infrastructure.persistence.repositories.system_setting_repository import SystemSettingRepository
 from app.infrastructure.providers import (
@@ -74,6 +77,7 @@ resource_index_service = ResourceIndexService(
     SiliconFlowEmbeddingAdapter(),
     SiliconFlowRerankerAdapter(),
     ZvecResourceIndex(),
+    ResourceIndexJobRepository(create_session_factory(engine)),
 )
 resource_service = ResourceService(
     ResourceRepository(create_session_factory(engine)),

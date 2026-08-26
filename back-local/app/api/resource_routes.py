@@ -130,6 +130,28 @@ def import_resource(
         file.file.close()
 
 
+@router.get("/index/status", response_model=ApiResponse[dict[str, Any]])
+def resource_index_status(
+    service: ResourceService = Depends(get_service),
+) -> ApiResponse[dict[str, Any]]:
+    return ApiResponse.success(service.index_status())
+
+
+@router.post("/index/rebuild", response_model=ApiResponse[dict[str, Any]])
+def rebuild_resource_index(
+    service: ResourceService = Depends(get_service),
+) -> ApiResponse[dict[str, Any]]:
+    return ApiResponse.success(service.queue_index_rebuild(), "resource index rebuild queued")
+
+
+@router.post("/index/process", response_model=ApiResponse[dict[str, Any]])
+def process_resource_index(
+    limit: int = Query(default=50, ge=1, le=500),
+    service: ResourceService = Depends(get_service),
+) -> ApiResponse[dict[str, Any]]:
+    return ApiResponse.success(service.process_index_jobs(limit), "resource index jobs processed")
+
+
 @router.get("/{resource_id}", response_model=ApiResponse[dict[str, Any]])
 def get_resource(resource_id: str, service: ResourceService = Depends(get_service)) -> ApiResponse[dict[str, Any]]:
     resource = service.get_resource(resource_id)

@@ -196,7 +196,7 @@ class ResourceService:
             self.file_storage.delete(resource.relative_path)
         deleted = self.repository.delete(resource_id) is not None
         if deleted and self.index_service:
-            self.index_service.remove(resource_id)
+            self.index_service.enqueue(resource_id, "DELETE")
         return deleted
 
     def open_resource(self, resource_id: str) -> dict[str, Any] | None:
@@ -256,9 +256,27 @@ class ResourceService:
         }
         return self.file_storage.cleanup_orphans(referenced_paths)
 
+    def queue_index_rebuild(self) -> dict[str, Any]:
+        if not self.index_service:
+            return {"queued": 0}
+        resources = self.list_resources(resource_status="ACTIVE")
+        for resource in resources:
+            self.index_service.enqueue(str(resource["id"]), "UPSERT")
+        return {"queued": len(resources), "status": self.index_service.status()}
+
+    def process_index_jobs(self, limit: int = 50) -> dict[str, Any]:
+        if not self.index_service:
+            return {"completed": 0, "failed": 0, "status": {}}
+        return self.index_service.process_pending(self.get_resource, limit)
+
+    def index_status(self) -> dict[str, Any]:
+        if not self.index_service:
+            return {"zvecAvailable": False, "apiKeyConfigured": False, "jobs": {}}
+        return self.index_service.status()
+
     def _index_best_effort(self, resource: dict[str, Any]) -> None:
         if self.index_service:
-            self.index_service.index(resource)
+            self.index_service.enqueue(str(resource["id"]), "UPSERT")
 
     @staticmethod
     def _normalize_values(values: dict[str, Any], partial: bool = False) -> dict[str, Any]:
