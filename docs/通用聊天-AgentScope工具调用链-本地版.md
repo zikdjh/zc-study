@@ -1,8 +1,8 @@
 # 通用聊天 AgentScope 工具调用链规划 - Local 版
 
-> 版本：v1.0
-> 日期：2026-08-23
-> 状态：G3 联网搜索已接入，待真实对话联调
+> 版本：v1.1
+> 日期：2026-08-26
+> 状态：G3 读取工具代码已完成，待专用测试分支联调
 
 ## 1. 目标与边界
 
@@ -47,16 +47,16 @@ POST /api/chat/conversations/{id}/runs
 | 工具 | application 用例 | 启用条件 | 返回约束 |
 | --- | --- | --- | --- |
 | `delegate_web_search` | 1–3 个搜索子 Agent -> `WebSearchService.search` | 模型判断需要联网，且至少存在 3 个可用供应商 | 子代理报告、各自三服务交集、符合度及真实来源 |
-| `search_local_resources` | `ResourceQueryService.semantic_search` | Zvec 可用 | 资源 ID、片段、相关度 |
-| `read_resource` | `ResourceQueryService.read_content` | 资源存在且路径合法 | 分页/分段正文，限制字符数 |
-| `recognize_resource_text` | `OcrToolService.recognize` | 图片/PDF 或文档图片 | OCR 文本、页码、模型与降级信息 |
-| `get_resource_metadata` | `ResourceQueryService.get` | 资源存在 | 类型、MIME、大小、标签 |
+| `search_local_resources` | `ResourceToolService.search` | SQLite 资源索引可用 | 资源 ID、摘要、来源和标签；后续升级 Zvec |
+| `read_resource` | `ResourceToolService.read` | 资源存在且路径合法 | 已保存正文或本地文本，最多 50000 字符 |
+| `recognize_resource_text` | `ResourceToolService.recognize` -> `OcrToolService` | 本地图片/PDF或远程图片 | OCR 文本、实际模型与降级信息 |
+| `get_resource_metadata` | `ResourceToolService.metadata` | 资源存在 | 类型、MIME、大小、标签和来源 |
 
 主 Agent 不再直接持有 `web_search`，只在前端允许联网时注册 `delegate_web_search`。模型先判断当前问题是否需要网络搜索；需要时再按复杂度传入 `agent_count=1..3`：简单单点查询使用 1，普通交叉核验使用 2，高不确定性、冲突或重要结论使用 3。一次委派按所选数量并行创建临时 AgentScope 搜索子 Agent；每个子 Agent 使用独立模型实例，且各自从可用服务中随机抽取 3 个 API 并行搜索，因此单次委派最多调用 9 个搜索 API。`WebSearchService` 对每组三家结果执行 URL 规范化、标题相似聚类和符合度评分，子 Agent 再生成受来源约束的证据报告。所有报告返回主 Agent 后，由主 Agent比较共同证据、冲突和评分并组织最终回答。
 
 ## 5. 上下文与持久化
 
-新增独立表：`chat_conversations`、`chat_messages`、`chat_runs`、`chat_tool_invocations`、`chat_context_snapshots`、`chat_attachments`。工具原始大结果不重复塞入长期消息，只保存受控摘要和可追踪元数据。
+新增独立表：`chat_conversations`、`chat_messages`、`chat_runs`、`chat_tool_invocations`、`chat_context_snapshots`、`chat_attachments`。搜索工具只把最多 12 条受控结果转换为 `search_result` 内容块写入消息，保留标题、摘要、来源、URL 和评分元数据，不保存供应商原始大响应。每个内容块由用户自主选择仅保存引用或下载本地副本。
 
 上下文顺序为：系统提示词 -> 最近有效摘要 -> 最近消息 -> 当前附件说明 -> 用户消息。压缩阈值读取模型的 `compression_context_window`，总上限读取 `context_window`；摘要保留目标、约束、已确认事实、工具来源和未完成事项，最近 6 条消息不压缩。
 
@@ -76,7 +76,7 @@ SSE 事件固定为 `run.started`、`context.updated`、`message.delta`、`tool.
 1. **G0 依赖可用（已完成）**：AgentScope 已固定为 `2.0.6`，锁文件解析 MCP `1.29.0`；`Agent`、`ReActConfig`、`Toolkit`、`FunctionTool` 和四类模型 runtime 均可正常导入。
 2. **G1 会话闭环（开发完成，待运行联调）**：已完成聊天表、仓储、前端真实会话加载和刷新恢复代码。
 3. **G2 AgentScope 闭环（开发完成，待运行联调）**：已接入 A/O/G Model Factory、临时 Agent、空 Toolkit、SSE 事件、断线续传和取消；工具注册进入 G3。
-4. **G3 读取工具（进行中）**：`delegate_web_search` 已通过 application port 接入 AgentScope，并支持模型自主判断是否搜索、动态委派 1–3 个搜索子 Agent、每个子 Agent 随机三服务交集、结构化评分、SSE 状态反馈和工具审计；资源检索/读取与 OCR 待接入。
+4. **G3 读取工具（代码完成，待专用测试分支联调）**：`delegate_web_search` 支持动态委派 1–3 个搜索子 Agent；本地 Toolkit 已注册资源索引检索、元数据、正文读取和 OCR。所有能力通过 application 服务访问，资源读取限制长度，远程正文不做隐式抓取。Zvec 语义召回归入下一 Gate。
 5. **G4 上下文治理**：接入真实 Token 计数、自动压缩、快照和恢复。
 6. **G5 稳定性**：补充超时、重试、结果限额、审计字段与专用测试分支。
 

@@ -2,6 +2,8 @@
 
 Local 版 FastAPI 后端。当前已完成学习画像、分类和独立画像对话的第一批持久化用例，并搭建了通用聊天的 SQLite、AgentScope 与 SSE 基础闭环。
 
+资源库已接入 `/api/resources` SQLite CRUD。网络图片、视频、文章和帖子默认使用 `REMOTE_REFERENCE`，只保存经过校验的 `http`/`https` URL 与来源元数据；用户可主动选择保存本地副本，资源随后使用 `LOCAL_FILE` 并继续保留来源 URL。明确导入、生成或用户确认下载的文件由 `LocalFileStoragePort` 写入 `data/resources/`，记录安全相对路径、SHA-256、MIME 和文件大小。
+
 技术基线为 Python 3.13、FastAPI、AgentScope 2.0.6、SQLAlchemy、SQLite、DiskCache 和 Zvec。Local 后端独立于 `back/` Spring Boot 工程，不使用 Spring Profile、JPA 或 Flyway。
 
 ## 当前实体
@@ -11,7 +13,7 @@ Local 版 FastAPI 后端。当前已完成学习画像、分类和独立画像�
 - `LearningConversation` / `ConversationMessage`：每个画像独立的学习对话和消息序列。
 - `ProfileSignal` / `ProfileSnapshot`：从自然对话抽取的画像信号，以及每次变更后的版本快照。
 - `LearningPath` / `LearningPathNode`：画像专属学习路径和节点。
-- `KnowledgeResource` / `ProfileResourceLink`：文档、图片、视频资源元数据及画像关联；支持生成/导入来源、收藏和归档。
+- `KnowledgeResource` / `ProfileResourceLink`：文档、图片、视频、文章和帖子索引及画像关联；网络资源默认只保存 URL，只有用户明确下载、导入或系统生成时才保存本地路径。
 - `TutorSession` / `AssessmentReport`：辅导上下文和学习评估结果。
 - `ThemeConfiguration`：自定义主题名称、颜色 Token 和背景显示参数；当前选中主题不写入 SQLite。
 - `ChatConversation` / `ChatMessage` / `ChatRun`：通用聊天会话、持久化消息与单次 AgentScope 运行记录。
@@ -33,7 +35,7 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 后端绑定 `http://127.0.0.1:8000`。`/api/model-configurations` 支持同一 Adapter 保存多个模型，每个模型独占一条 API Key。Key 使用 `data/secrets/model-config.key` 执行 AES-256-GCM 加密，SQLite 与 API 响应均不包含明文。
 
-通用聊天通过 `/api/chat/conversations` 管理本地会话，通过 `/api/chat/conversations/{id}/runs` 创建 AgentScope 运行，并从 `/api/chat/runs/{runId}/events` 接收 SSE 增量、完成、失败和取消事件。每次运行临时创建 `Agent`，不会持久化 Agent 对象。当前已接入 Anthropic、OpenAI Chat Completions、OpenAI Responses 和 Gemini 模型 runtime。允许联网时，主 Agent 自主判断是否搜索及委派 `1-3` 个搜索子 Agent；每个子 Agent 随机调用 3 个可用搜索 API，计算交集与符合度后交由主 Agent 汇总。资源读取和 OCR 工具仍待注册。
+通用聊天通过 `/api/chat/conversations` 管理本地会话，通过 `/api/chat/conversations/{id}/runs` 创建 AgentScope 运行，并从 `/api/chat/runs/{runId}/events` 接收 SSE 增量、完成、失败和取消事件。每次运行临时创建 `Agent`，不会持久化 Agent 对象。当前已接入 Anthropic、OpenAI Chat Completions、OpenAI Responses 和 Gemini 模型 runtime。允许联网时，主 Agent 自主判断是否搜索及委派 `1-3` 个搜索子 Agent；每个子 Agent 随机调用 3 个可用搜索 API，计算交集与符合度后交由主 Agent 汇总。Toolkit 同时注册 `search_local_resources`、`get_resource_metadata`、`read_resource` 和 `recognize_resource_text`，全部通过 application 服务读取资源；现阶段本地检索为 SQLite 关键词检索，后续接入 Zvec 语义召回。
 
 模型职责约定：前端只允许配置大语言模型协议与模型实例。向量模型固定为 BAAI/bge-m3（最高 1024 维），重排序固定为 BAAI/bge-reranker-v2-m3；OCR 固定优先使用 PaddlePaddle/PaddleOCR-VL-1.5，调用失败自动降级到 deepseek-ai/DeepSeek-OCR。这些固定模型不在前端配置列表中，统一读取“其它配置”保存的硅基流动 API Key。模型与硅基流动密钥通过 SQLite 加密保存，搜索服务商通过 `/api/system-settings/search` 持久化，每个服务商支持多个 API Key，读取接口只返回掩码、启用状态和标签。资源、路径和 AgentScope 语义画像工作流仍待实现。
 
