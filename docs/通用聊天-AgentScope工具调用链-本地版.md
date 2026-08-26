@@ -47,7 +47,7 @@ POST /api/chat/conversations/{id}/runs
 | 工具 | application 用例 | 启用条件 | 返回约束 |
 | --- | --- | --- | --- |
 | `delegate_web_search` | 1–3 个搜索子 Agent -> `WebSearchService.search` | 模型判断需要联网，且至少存在 3 个可用供应商 | 子代理报告、各自三服务交集、符合度及真实来源 |
-| `search_local_resources` | `ResourceToolService.search` | SQLite 资源索引可用 | 资源 ID、摘要、来源和标签；后续升级 Zvec |
+| `search_local_resources` | `ResourceToolService.search` | SQLite 资源索引可用 | 资源 ID、摘要、来源和标签；固定使用关键词检索，不接入 Zvec |
 | `read_resource` | `ResourceToolService.read` | 资源存在且路径合法 | 已保存正文或本地文本，最多 50000 字符 |
 | `recognize_resource_text` | `ResourceToolService.recognize` -> `OcrToolService` | 本地图片/PDF或远程图片 | OCR 文本、实际模型与降级信息 |
 | `get_resource_metadata` | `ResourceToolService.metadata` | 资源存在 | 类型、MIME、大小、标签和来源 |
@@ -76,7 +76,7 @@ SSE 事件固定为 `run.started`、`context.updated`、`message.delta`、`tool.
 1. **G0 依赖可用（已完成）**：AgentScope 已固定为 `2.0.6`，锁文件解析 MCP `1.29.0`；`Agent`、`ReActConfig`、`Toolkit`、`FunctionTool` 和四类模型 runtime 均可正常导入。
 2. **G1 会话闭环（开发完成，待运行联调）**：已完成聊天表、仓储、前端真实会话加载和刷新恢复代码。
 3. **G2 AgentScope 闭环（开发完成，待运行联调）**：已接入 A/O/G Model Factory、临时 Agent、空 Toolkit、SSE 事件、断线续传和取消；工具注册进入 G3。
-4. **G3 读取工具（代码完成，待专用测试分支联调）**：`delegate_web_search` 支持动态委派 1–3 个搜索子 Agent；本地 Toolkit 已注册资源索引检索、元数据、正文读取和 OCR。所有能力通过 application 服务访问，资源读取限制长度，远程正文不做隐式抓取。Zvec 语义召回归入下一 Gate。
+4. **G3 读取工具（代码完成，待专用测试分支联调）**：`delegate_web_search` 支持动态委派 1–3 个搜索子 Agent；本地 Toolkit 已注册资源索引检索、元数据、正文读取和 OCR。所有能力通过 application 服务访问，资源读取限制长度，远程正文不做隐式抓取。普通聊天固定使用 SQLite 关键词检索，Zvec 仅由学习模块使用。
 5. **G4 上下文治理**：接入真实 Token 计数、自动压缩、快照和恢复。
 6. **G5 稳定性**：补充超时、重试、结果限额、审计字段与专用测试分支。
 

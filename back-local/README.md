@@ -35,9 +35,9 @@ uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 后端绑定 `http://127.0.0.1:8000`。`/api/model-configurations` 支持同一 Adapter 保存多个模型，每个模型独占一条 API Key。Key 使用 `data/secrets/model-config.key` 执行 AES-256-GCM 加密，SQLite 与 API 响应均不包含明文。
 
-资源向量索引采用 SQLite 任务队列与可重建 Zvec 派生数据。可使用 `uv run python -m app.commands.resource_index status` 查看状态，`rebuild` 将全部 ACTIVE 资源加入重建队列，`process --limit 50` 处理待执行或失败任务。资源业务写入不会因 Zvec 或模型调用失败而回滚。
+向量数据库仅服务学习模块。普通聊天和通用资源库只使用 SQLite 关键词检索，不调用 Embedding、重排序或 Zvec。学习资源与画像关联后才进入 SQLite 索引任务队列，可使用 `uv run python -m app.commands.learning_index status` 查看状态，`rebuild` 将全部画像关联资源加入重建队列，`process --limit 50` 处理待执行或失败任务。学习业务写入不会因 Zvec 或模型调用失败而回滚。
 
-通用聊天通过 `/api/chat/conversations` 管理本地会话，通过 `/api/chat/conversations/{id}/runs` 创建 AgentScope 运行，并从 `/api/chat/runs/{runId}/events` 接收 SSE 增量、完成、失败和取消事件。每次运行临时创建 `Agent`，不会持久化 Agent 对象。当前已接入 Anthropic、OpenAI Chat Completions、OpenAI Responses 和 Gemini 模型 runtime。允许联网时，主 Agent 自主判断是否搜索及委派 `1-3` 个搜索子 Agent；每个子 Agent 随机调用 3 个可用搜索 API，计算交集与符合度后交由主 Agent 汇总。Toolkit 同时注册 `search_local_resources`、`get_resource_metadata`、`read_resource` 和 `recognize_resource_text`，全部通过 application 服务读取资源；现阶段本地检索为 SQLite 关键词检索，后续接入 Zvec 语义召回。
+通用聊天通过 `/api/chat/conversations` 管理本地会话，通过 `/api/chat/conversations/{id}/runs` 创建 AgentScope 运行，并从 `/api/chat/runs/{runId}/events` 接收 SSE 增量、完成、失败和取消事件。每次运行临时创建 `Agent`，不会持久化 Agent 对象。当前已接入 Anthropic、OpenAI Chat Completions、OpenAI Responses 和 Gemini 模型 runtime。允许联网时，主 Agent 自主判断是否搜索及委派 `1-3` 个搜索子 Agent；每个子 Agent 随机调用 3 个可用搜索 API，计算交集与符合度后交由主 Agent 汇总。Toolkit 同时注册 `search_local_resources`、`get_resource_metadata`、`read_resource` 和 `recognize_resource_text`，全部通过 application 服务读取资源；普通聊天本地检索固定使用 SQLite 关键词，不接入 Zvec。
 
 模型职责约定：前端只允许配置大语言模型协议与模型实例。向量模型固定为 BAAI/bge-m3（最高 1024 维），重排序固定为 BAAI/bge-reranker-v2-m3；OCR 固定优先使用 PaddlePaddle/PaddleOCR-VL-1.5，调用失败自动降级到 deepseek-ai/DeepSeek-OCR。这些固定模型不在前端配置列表中，统一读取“其它配置”保存的硅基流动 API Key。模型与硅基流动密钥通过 SQLite 加密保存，搜索服务商通过 `/api/system-settings/search` 持久化，每个服务商支持多个 API Key，读取接口只返回掩码、启用状态和标签。资源、路径和 AgentScope 语义画像工作流仍待实现。
 
