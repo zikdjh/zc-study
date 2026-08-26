@@ -8,6 +8,7 @@ from .ocr_recognition import OcrRecognitionPort
 from .remote_resource_fetcher import RemoteResourceFetcherPort, RemoteResourceStream
 from .reranker import RerankerPort
 from .theme_repository import ThemeRepository
+from .vector_index import VectorIndexPort
 from .web_search import WebSearchPort
 
 __all__ = [
@@ -21,5 +22,6 @@ __all__ = [
     "RerankerPort",
     "StoredLocalFile",
     "ThemeRepository",
+    "VectorIndexPort",
     "WebSearchPort",
 ]
