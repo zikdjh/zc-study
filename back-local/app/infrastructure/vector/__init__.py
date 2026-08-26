@@ -1,5 +1,5 @@
 """Optional Zvec-backed derived indexes."""
 
-from .zvec_resource_index import ZvecResourceIndex
+from .zvec_resource_index import ZvecLearningResourceIndex
 
-__all__ = ["ZvecResourceIndex"]
+__all__ = ["ZvecLearningResourceIndex"]

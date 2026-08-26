@@ -8,7 +8,6 @@ from typing import Any, BinaryIO
 from urllib.parse import urlsplit, urlunsplit
 from uuid import uuid4
 
-from app.application.resource_index_service import ResourceIndexService
 from app.domain.ports.local_file_storage import LocalFileStoragePort
 from app.domain.ports.remote_resource_fetcher import RemoteResourceFetcherPort
 from app.infrastructure.persistence.repositories.resource_repository import ResourceRepository
@@ -41,12 +40,10 @@ class ResourceService:
         repository: ResourceRepository,
         file_storage: LocalFileStoragePort,
         remote_fetcher: RemoteResourceFetcherPort,
-        index_service: ResourceIndexService | None = None,
     ) -> None:
         self.repository = repository
         self.file_storage = file_storage
         self.remote_fetcher = remote_fetcher
-        self.index_service = index_service
 
     def list_resources(self, **filters: str | None) -> list[dict[str, Any]]:
         return [self.to_dict(item) for item in self.repository.list(**filters)]
@@ -63,7 +60,6 @@ class ResourceService:
             if existing:
                 return self.to_dict(existing)
         result = self.to_dict(self.repository.create(normalized))
-        self._index_best_effort(result)
         return result
 
     def import_local_file(
@@ -99,7 +95,6 @@ class ResourceService:
         }
         try:
             result = self.to_dict(self.repository.create(self._normalize_values(values)))
-            self._index_best_effort(result)
             return result
         except Exception:
             self.file_storage.delete(stored.relative_path)
@@ -109,8 +104,6 @@ class ResourceService:
         normalized = self._normalize_values(values, partial=True)
         resource = self.repository.update(resource_id, normalized)
         result = self.to_dict(resource) if resource else None
-        if result:
-            self._index_best_effort(result)
         return result
 
     def save_remote_locally(self, resource_id: str) -> dict[str, Any] | None:
@@ -155,7 +148,6 @@ class ResourceService:
             self.file_storage.delete(stored.relative_path)
             return None
         result = self.to_dict(updated)
-        self._index_best_effort(result)
         return result
 
     def remove_local_copy(self, resource_id: str) -> dict[str, Any] | None:
@@ -185,7 +177,6 @@ class ResourceService:
             return None
         self.file_storage.delete(resource.relative_path)
         result = self.to_dict(updated)
-        self._index_best_effort(result)
         return result
 
     def delete_resource(self, resource_id: str) -> bool:
@@ -194,10 +185,7 @@ class ResourceService:
             return False
         if resource.storage_mode == "LOCAL_FILE" and resource.relative_path:
             self.file_storage.delete(resource.relative_path)
-        deleted = self.repository.delete(resource_id) is not None
-        if deleted and self.index_service:
-            self.index_service.enqueue(resource_id, "DELETE")
-        return deleted
+        return self.repository.delete(resource_id) is not None
 
     def open_resource(self, resource_id: str) -> dict[str, Any] | None:
         resource = self.repository.get(resource_id)
@@ -255,28 +243,6 @@ class ResourceService:
             if item.relative_path
         }
         return self.file_storage.cleanup_orphans(referenced_paths)
-
-    def queue_index_rebuild(self) -> dict[str, Any]:
-        if not self.index_service:
-            return {"queued": 0}
-        resources = self.list_resources(resource_status="ACTIVE")
-        for resource in resources:
-            self.index_service.enqueue(str(resource["id"]), "UPSERT")
-        return {"queued": len(resources), "status": self.index_service.status()}
-
-    def process_index_jobs(self, limit: int = 50) -> dict[str, Any]:
-        if not self.index_service:
-            return {"completed": 0, "failed": 0, "status": {}}
-        return self.index_service.process_pending(self.get_resource, limit)
-
-    def index_status(self) -> dict[str, Any]:
-        if not self.index_service:
-            return {"zvecAvailable": False, "apiKeyConfigured": False, "jobs": {}}
-        return self.index_service.status()
-
-    def _index_best_effort(self, resource: dict[str, Any]) -> None:
-        if self.index_service:
-            self.index_service.enqueue(str(resource["id"]), "UPSERT")
 
     @staticmethod
     def _normalize_values(values: dict[str, Any], partial: bool = False) -> dict[str, Any]:

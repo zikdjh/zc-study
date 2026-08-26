@@ -1,4 +1,4 @@
-"""Best-effort resource indexing and semantic search orchestration."""
+"""Low-level semantic indexing used only by learning workflows."""
 
 from __future__ import annotations
 

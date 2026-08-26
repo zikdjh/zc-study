@@ -14,6 +14,7 @@ from app.api.response import ApiResponse
 from app.api.theme_routes import router as theme_router
 from app.api.system_settings_routes import router as system_settings_router
 from app.application.learning_service import LearningService
+from app.application.learning_resource_index_service import LearningResourceIndexService
 from app.application.chat_events import ChatEventBroker
 from app.application.chat_run_service import ChatRunService
 from app.application.model_configuration_service import ModelConfigurationService
@@ -50,7 +51,7 @@ from app.infrastructure.providers.remote_resource_fetcher import SafeRemoteResou
 from app.agents import AgentScopeChatAgent
 from app.infrastructure.security import SecretCipher
 from app.infrastructure.storage import LocalFileStorage
-from app.infrastructure.vector import ZvecResourceIndex
+from app.infrastructure.vector import ZvecLearningResourceIndex
 
 engine = create_sqlite_engine()
 run_migrations()
@@ -76,21 +77,21 @@ resource_index_service = ResourceIndexService(
     system_settings_service,
     SiliconFlowEmbeddingAdapter(),
     SiliconFlowRerankerAdapter(),
-    ZvecResourceIndex(),
+    ZvecLearningResourceIndex(),
     ResourceIndexJobRepository(create_session_factory(engine)),
 )
 resource_service = ResourceService(
     ResourceRepository(create_session_factory(engine)),
     LocalFileStorage(),
     SafeRemoteResourceFetcher(),
-    resource_index_service,
 )
 resource_service.cleanup_orphans()
-resource_tool_service = ResourceToolService(
+learning_resource_index_service = LearningResourceIndexService(
+    learning_repository,
     resource_service,
-    ocr_tool_service,
     resource_index_service,
 )
+resource_tool_service = ResourceToolService(resource_service, ocr_tool_service)
 chat_repository = ChatRepository(create_session_factory(engine))
 chat_event_broker = ChatEventBroker()
 chat_agent = AgentScopeChatAgent(

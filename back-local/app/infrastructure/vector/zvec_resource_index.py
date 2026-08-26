@@ -12,11 +12,11 @@ from pathlib import Path
 from typing import Any
 
 
-class ZvecResourceIndex:
+class ZvecLearningResourceIndex:
     DIMENSION = 1024
     VECTOR_FIELD = "embedding"
 
-    def __init__(self, path: str | Path = "data/vectors/resource") -> None:
+    def __init__(self, path: str | Path = "data/vectors/learning/resource") -> None:
         self.path = Path(path)
         self._collection: Any | None = None
 
@@ -67,11 +67,11 @@ class ZvecResourceIndex:
             import zvec  # type: ignore[import-not-found]
         except ImportError as error:
             raise RuntimeError(
-                "Zvec 未安装，无法使用语义资源索引；请在 back-local 环境安装 zvec"
+                "Zvec 未安装，无法使用学习资源语义索引；请在 back-local 环境安装 zvec"
             ) from error
         self.path.parent.mkdir(parents=True, exist_ok=True)
         schema = zvec.CollectionSchema(
-            name="resource",
+            name="learning_resource",
             fields=[
                 zvec.FieldSchema(name="title", data_type=zvec.DataType.STRING, nullable=True),
                 zvec.FieldSchema(name="summary", data_type=zvec.DataType.STRING, nullable=True),

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import or_, select
@@ -10,14 +10,16 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.infrastructure.persistence.models.learning import (
     ConversationMessageModel,
+    KnowledgeResourceModel,
     LearningConversationModel,
     LearningProfileModel,
     ProfileCategoryModel,
+    ProfileResourceLinkModel,
 )
 
 
 def now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class LearningRepository:
@@ -143,6 +145,70 @@ class LearningRepository:
                 return False
             session.delete(profile)
             return True
+
+    def link_resource(
+        self,
+        profile_id: str,
+        resource_id: str,
+        relation: str = "RELATED",
+    ) -> ProfileResourceLinkModel | None:
+        with self._session_factory.begin() as session:
+            if session.get(LearningProfileModel, profile_id) is None:
+                return None
+            if session.get(KnowledgeResourceModel, resource_id) is None:
+                return None
+            link = session.get(ProfileResourceLinkModel, (profile_id, resource_id))
+            if link is None:
+                link = ProfileResourceLinkModel(
+                    profile_id=profile_id,
+                    resource_id=resource_id,
+                    relation=relation,
+                    created_at=now(),
+                )
+                session.add(link)
+            else:
+                link.relation = relation
+            session.flush()
+            session.refresh(link)
+            return link
+
+    def unlink_resource(self, profile_id: str, resource_id: str) -> bool:
+        with self._session_factory.begin() as session:
+            link = session.get(ProfileResourceLinkModel, (profile_id, resource_id))
+            if link is None:
+                return False
+            session.delete(link)
+            return True
+
+    def list_profile_resources(self, profile_id: str) -> list[KnowledgeResourceModel]:
+        with self._session_factory() as session:
+            statement = (
+                select(KnowledgeResourceModel)
+                .join(ProfileResourceLinkModel)
+                .where(ProfileResourceLinkModel.profile_id == profile_id)
+                .order_by(KnowledgeResourceModel.updated_at.desc())
+            )
+            return list(session.scalars(statement).all())
+
+    def list_linked_resources(self) -> list[KnowledgeResourceModel]:
+        with self._session_factory() as session:
+            statement = (
+                select(KnowledgeResourceModel)
+                .join(ProfileResourceLinkModel)
+                .where(KnowledgeResourceModel.status == "ACTIVE")
+                .distinct()
+                .order_by(KnowledgeResourceModel.updated_at.desc())
+            )
+            return list(session.scalars(statement).all())
+
+    def is_resource_linked(self, resource_id: str) -> bool:
+        with self._session_factory() as session:
+            statement = (
+                select(ProfileResourceLinkModel.resource_id)
+                .where(ProfileResourceLinkModel.resource_id == resource_id)
+                .limit(1)
+            )
+            return session.scalar(statement) is not None
 
     def get_or_create_conversation(self, profile_id: str) -> LearningConversationModel | None:
         with self._session_factory.begin() as session:
