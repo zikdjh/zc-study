@@ -1,0 +1,19 @@
+"""Port for rebuildable local cache data."""
+
+from __future__ import annotations
+
+from typing import Any, Protocol
+
+
+class CachePort(Protocol):
+    def get(self, key: str, default: Any = None) -> Any: ...
+
+    def set(self, key: str, value: Any, *, expire: float | None = None) -> bool: ...
+
+    def delete(self, key: str) -> bool: ...
+
+    def clear(self) -> int: ...
+
+    def stats(self) -> dict[str, Any]: ...
+
+    def close(self) -> None: ...

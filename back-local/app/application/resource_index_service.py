@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 from collections.abc import Callable
 from typing import Any
 
 from app.application.system_settings_service import SystemSettingsService
+from app.domain.ports.cache import CachePort
 from app.domain.ports.embedding import EmbeddingPort
 from app.domain.ports.reranker import RerankerPort
 from app.domain.ports.resource_index_jobs import ResourceIndexJobPort
@@ -27,12 +30,14 @@ class ResourceIndexService:
         reranker: RerankerPort,
         vector_index: VectorIndexPort,
         jobs: ResourceIndexJobPort,
+        cache: CachePort | None = None,
     ) -> None:
         self.system_settings = system_settings
         self.embedding = embedding
         self.reranker = reranker
         self.vector_index = vector_index
         self.jobs = jobs
+        self.cache = cache
 
     def enqueue(self, resource_id: str, operation: str = "UPSERT") -> dict[str, Any]:
         job = self.jobs.enqueue(resource_id, operation)
@@ -71,6 +76,7 @@ class ResourceIndexService:
             "zvecAvailable": self.vector_index.is_available(),
             "apiKeyConfigured": bool(self.system_settings.get_siliconflow_api_key()),
             "jobs": self.jobs.status_counts(),
+            "cache": self.cache.stats() if self.cache else None,
         }
 
     def index(self, resource: dict[str, Any]) -> bool:
@@ -79,13 +85,7 @@ class ResourceIndexService:
         if not text or not api_key or not self.vector_index.is_available():
             return False
         try:
-            vector = self.embedding.embed(
-                base_url=self.BASE_URL,
-                model_id=self.EMBEDDING_MODEL,
-                api_key=api_key,
-                texts=[text],
-                dimensions=1024,
-            )[0]
+            vector = self._embedding(text, api_key)
             self.vector_index.upsert(
                 resource_id=str(resource["id"]),
                 vector=vector,
@@ -123,13 +123,7 @@ class ResourceIndexService:
         if not keyword or not api_key or not self.vector_index.is_available():
             return None
         try:
-            vector = self.embedding.embed(
-                base_url=self.BASE_URL,
-                model_id=self.EMBEDDING_MODEL,
-                api_key=api_key,
-                texts=[keyword],
-                dimensions=1024,
-            )[0]
+            vector = self._embedding(keyword, api_key)
             hits = self.vector_index.query(vector, top_k=max(top_k, 20))
             by_id = {str(item["id"]): item for item in resources}
             candidates = [
@@ -139,14 +133,8 @@ class ResourceIndexService:
             ]
             if not candidates:
                 return None
-            reranked = self.reranker.rerank(
-                base_url=self.BASE_URL,
-                model_id=self.RERANKER_MODEL,
-                api_key=api_key,
-                query=keyword,
-                documents=[self._index_text(item) for item in candidates],
-                top_n=top_k,
-            )
+            documents = [self._index_text(item) for item in candidates]
+            reranked = self._rerank(keyword, documents, api_key, top_k)
             return [
                 candidates[item["index"]]
                 for item in reranked
@@ -155,6 +143,50 @@ class ResourceIndexService:
         except (OSError, RuntimeError, TypeError, ValueError) as error:
             LOGGER.warning("semantic resource search fallback to SQLite: %s", error)
             return None
+
+    def _embedding(self, text: str, api_key: str) -> list[float]:
+        key = self._cache_key("embedding", self.EMBEDDING_MODEL, text)
+        if self.cache:
+            cached = self.cache.get(key)
+            if isinstance(cached, list) and len(cached) == 1024:
+                return [float(value) for value in cached]
+        vector = self.embedding.embed(
+            base_url=self.BASE_URL,
+            model_id=self.EMBEDDING_MODEL,
+            api_key=api_key,
+            texts=[text],
+            dimensions=1024,
+        )[0]
+        if self.cache:
+            self.cache.set(key, vector, expire=86400)
+        return vector
+
+    def _rerank(
+        self, query: str, documents: list[str], api_key: str, top_k: int
+    ) -> list[dict[str, Any]]:
+        key = self._cache_key("rerank", self.RERANKER_MODEL, query, documents, top_k)
+        if self.cache:
+            cached = self.cache.get(key)
+            if isinstance(cached, list):
+                return cached
+        result = self.reranker.rerank(
+            base_url=self.BASE_URL,
+            model_id=self.RERANKER_MODEL,
+            api_key=api_key,
+            query=query,
+            documents=documents,
+            top_n=top_k,
+        )
+        if self.cache:
+            self.cache.set(key, result, expire=86400)
+        return result
+
+    @staticmethod
+    def _cache_key(scope: str, model: str, *parts: Any) -> str:
+        payload = json.dumps(
+            [model, *parts], ensure_ascii=False, sort_keys=True, default=str
+        ).encode()
+        return f"learning:{scope}:{hashlib.sha256(payload).hexdigest()}"
 
     @staticmethod
     def _index_text(resource: dict[str, Any]) -> str:

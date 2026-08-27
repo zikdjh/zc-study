@@ -5,42 +5,46 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.learning_routes import router as learning_router
+from app.agents import AgentScopeChatAgent
 from app.api.chat_routes import router as chat_router
+from app.api.learning_routes import router as learning_router
 from app.api.model_configuration_routes import router as model_configuration_router
 from app.api.ocr_routes import router as ocr_router
 from app.api.resource_routes import router as resource_router
 from app.api.response import ApiResponse
-from app.api.theme_routes import router as theme_router
 from app.api.system_settings_routes import router as system_settings_router
-from app.application.learning_service import LearningService
-from app.application.learning_resource_index_service import LearningResourceIndexService
+from app.api.theme_routes import router as theme_router
 from app.application.chat_events import ChatEventBroker
 from app.application.chat_run_service import ChatRunService
+from app.application.learning_resource_index_service import LearningResourceIndexService
+from app.application.learning_service import LearningService
 from app.application.model_configuration_service import ModelConfigurationService
 from app.application.ocr_tool_service import OcrToolService
 from app.application.resource_index_service import ResourceIndexService
 from app.application.resource_service import ResourceService
 from app.application.resource_tool_service import ResourceToolService
-from app.application.theme_service import ThemeService
 from app.application.system_settings_service import SystemSettingsService
+from app.application.theme_service import ThemeService
 from app.application.web_search_service import WebSearchService
+from app.infrastructure.cache import DiskCacheAdapter
 from app.infrastructure.persistence.database import (
     create_session_factory,
     create_sqlite_engine,
     run_migrations,
 )
-from app.infrastructure.persistence.repositories.learning_repository import LearningRepository
 from app.infrastructure.persistence.repositories.chat_repository import ChatRepository
+from app.infrastructure.persistence.repositories.learning_repository import LearningRepository
 from app.infrastructure.persistence.repositories.model_configuration_repository import (
     ModelConfigurationRepository,
 )
-from app.infrastructure.persistence.repositories.resource_repository import ResourceRepository
 from app.infrastructure.persistence.repositories.resource_index_job_repository import (
     ResourceIndexJobRepository,
 )
+from app.infrastructure.persistence.repositories.resource_repository import ResourceRepository
+from app.infrastructure.persistence.repositories.system_setting_repository import (
+    SystemSettingRepository,
+)
 from app.infrastructure.persistence.repositories.theme_repository import SqliteThemeRepository
-from app.infrastructure.persistence.repositories.system_setting_repository import SystemSettingRepository
 from app.infrastructure.providers import (
     ModelRuntimeFactory,
     SiliconFlowEmbeddingAdapter,
@@ -48,7 +52,6 @@ from app.infrastructure.providers import (
     SiliconFlowRerankerAdapter,
 )
 from app.infrastructure.providers.remote_resource_fetcher import SafeRemoteResourceFetcher
-from app.agents import AgentScopeChatAgent
 from app.infrastructure.security import SecretCipher
 from app.infrastructure.storage import LocalFileStorage
 from app.infrastructure.vector import ZvecLearningResourceIndex
@@ -79,6 +82,7 @@ resource_index_service = ResourceIndexService(
     SiliconFlowRerankerAdapter(),
     ZvecLearningResourceIndex(),
     ResourceIndexJobRepository(create_session_factory(engine)),
+    DiskCacheAdapter(),
 )
 resource_service = ResourceService(
     ResourceRepository(create_session_factory(engine)),
