@@ -57,7 +57,7 @@ Plugin API -> PluginService -> Registry / ManifestValidator
   -> SkillResolver -> AgentScope Toolkit (受控工具白名单)
   -> application ports -> infrastructure adapters
 
-P2 追加 `PermissionPolicy`、`UserConfirmationPort`、`ToolkitFactory` 和 `SkillRun` 审计写入；当前 P1 的确认提示由聊天前端完成，后端已执行 Skill 权限与工具映射校验。
+P2 已追加 `PermissionPolicy`、`ToolkitFactory` 和 `SkillRun` 审计写入；当前确认提示由聊天前端完成，后端执行 Skill 权限与工具映射校验，并支持等待确认后的同一 Run 恢复。
 ```
 
 建议新增模块：`domain/entities/plugin.py`、`domain/ports/plugin_registry.py`、`domain/ports/skill_registry.py`、`application/plugin_service.py`、`application/skill_service.py`、`infrastructure/plugins/package_store.py`、`infrastructure/plugins/manifest_validator.py`、`infrastructure/plugins/skill_loader.py`、`api/plugin_routes.py`、`agents/skill_resolver.py` 和 `agents/plugin_toolkit.py`。
@@ -114,7 +114,7 @@ SQLite 是插件状态、权限和运行审计的唯一真源；manifest、schem
 - `DELETE /api/plugins/{id}`：卸载并保留已有运行审计。
 - `GET /api/plugins/{id}/skills`：查看 Skill、输入输出约束和工具白名单。
 - `POST /api/plugins/{id}/validate`：校验 manifest、schema、工具引用和权限。
-- `GET /api/skill-runs`：P2 实现后查看运行审计和失败原因。
+- `GET /api/skill-runs`：查看运行审计和失败原因（详情字段仍在完善）。
 
 React Local 当前在通用聊天底部提供已启用 Skill 多选入口，并在高风险权限 Skill 发送前提示确认；插件独立管理页、导入、升级、配置、卸载、回滚和运行审计属于 P2。学习模块只展示支持当前画像的 Skill，不跨画像共享隐私上下文。
 
@@ -132,7 +132,7 @@ React Local 当前在通用聊天底部提供已启用 Skill 多选入口，并�
 - 通用聊天按 `skillIds` 解析已启用 Skill，并按工具白名单构建 AgentScope `Toolkit`；当前接入资源检索、元数据、正文读取和 OCR 工具。
 - 前端支持 Skill 多选及网络/写入/模型调用权限确认提示；后端拒绝未授权权限和未注册工具引用。
 
-### P2：本地插件安装与配置（待开始）
+### P2：本地插件安装与配置（进行中）
 
 - **已完成首批**：`PermissionPolicy`、SkillRun 状态持久化、`WAITING_CONFIRMATION`、确认/拒绝接口、聊天确认字段和 `confirmation.*` / `skill.*` SSE 状态事件。
 - **剩余工作**：运行审计详情、ZIP/目录安装、配置 schema 和插件管理工作区。
@@ -154,7 +154,7 @@ React Local 当前在通用聊天底部提供已启用 Skill 多选入口，并�
 ## 9. 验收标准
 
 1. 未安装或未启用插件时，通用聊天、学习对话、资源库和搜索功能行为不变。
-2. 当前 P1 会在前端对高风险 Skill 提示确认，并在后端拒绝未授权权限或工具；完整服务端确认审计在 P2 完成。
+2. 当前 P1/P2 会在前端对高风险 Skill 提示确认，并在后端拒绝未授权权限或工具；服务端已持久化确认与工具运行审计基础记录。
 3. Skill 不能读取 API Key，不能直接访问 SQLite、Zvec、DiskCache 或任意文件路径。
 4. P2 启用 ZIP/目录安装后，恶意 ZIP、路径穿越包、未知权限包和不兼容版本包不会写入正式目录。
 5. 插件禁用或卸载后，聊天、学习画像、资源和审计数据仍可读取。

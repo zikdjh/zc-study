@@ -7,21 +7,14 @@ from collections.abc import AsyncIterator
 from agentscope.agent import Agent, ContextConfig, ReActConfig
 from agentscope.event import TextBlockDeltaEvent, ToolCallStartEvent, ToolResultEndEvent
 from agentscope.message import AssistantMsg, Msg, TextBlock, UserMsg
-from agentscope.tool import Toolkit
 
 from app.application.resource_tool_service import ResourceToolService
 from app.domain.entities.chat import ChatAgentEvent, ChatMessage, ChatModelRuntimeInfo
 from app.domain.ports import WebSearchPort
 from app.infrastructure.providers.model_runtime_factory import ModelRuntimeFactory
 
-from .delegated_web_search_tool import DelegatedWebSearchTool
-from .resource_tools import (
-    GetResourceMetadataTool,
-    ReadResourceTool,
-    RecognizeResourceTextTool,
-    SearchLocalResourcesTool,
-)
 from .skill_resolver import SkillResolver
+from .toolkit_factory import ToolkitFactory
 
 SYSTEM_PROMPT = """你是本地桌面应用中的通用智能助手。
 你负责日常问答、写作、分析与开放式任务，回答应直接、准确并符合用户使用的语言。
@@ -51,6 +44,12 @@ class AgentScopeChatAgent:
         self._web_search = web_search
         self._resource_tools = resource_tools
         self._skill_resolver = skill_resolver
+        self._toolkit_factory = ToolkitFactory(
+            model_factory,
+            web_search,
+            resource_tools,
+            skill_resolver,
+        )
 
     def get_model_info(self, model_configuration_id: str) -> ChatModelRuntimeInfo:
         return self._model_factory.get_info(model_configuration_id)
@@ -68,30 +67,11 @@ class AgentScopeChatAgent:
             0.1,
             min(0.89, info.compression_context_window / info.context_window),
         )
-        tools = [
-            SearchLocalResourcesTool(self._resource_tools),
-            GetResourceMetadataTool(self._resource_tools),
-            ReadResourceTool(self._resource_tools),
-            RecognizeResourceTextTool(self._resource_tools),
-        ]
-        if web_search_enabled:
-            tools.append(
-                DelegatedWebSearchTool(
-                    self._model_factory,
-                    model_configuration_id,
-                    self._web_search,
-                )
-            )
-        if skill_ids:
-            if self._skill_resolver is None:
-                raise ValueError("Skill resolver is not configured")
-            allowed = self._skill_resolver.resolve_tool_names(skill_ids)
-            tool_map = {tool.name: tool for tool in tools}
-            unknown_tools = allowed - set(tool_map)
-            if unknown_tools:
-                raise ValueError(f"Skill 引用了未注册工具: {sorted(unknown_tools)}")
-            tools = [tool_map[name] for name in allowed]
-        toolkit = Toolkit(tools=tools)
+        toolkit = self._toolkit_factory.create(
+            model_configuration_id,
+            web_search_enabled,
+            skill_ids,
+        )
         agent = Agent(
             name="local_general_assistant",
             system_prompt=SYSTEM_PROMPT + (WEB_SEARCH_PROMPT if web_search_enabled else ""),
