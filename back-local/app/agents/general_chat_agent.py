@@ -21,6 +21,7 @@ from .resource_tools import (
     RecognizeResourceTextTool,
     SearchLocalResourcesTool,
 )
+from .skill_resolver import SkillResolver
 
 SYSTEM_PROMPT = """你是本地桌面应用中的通用智能助手。
 你负责日常问答、写作、分析与开放式任务，回答应直接、准确并符合用户使用的语言。
@@ -44,10 +45,12 @@ class AgentScopeChatAgent:
         model_factory: ModelRuntimeFactory,
         web_search: WebSearchPort,
         resource_tools: ResourceToolService,
+        skill_resolver: SkillResolver | None = None,
     ) -> None:
         self._model_factory = model_factory
         self._web_search = web_search
         self._resource_tools = resource_tools
+        self._skill_resolver = skill_resolver
 
     def get_model_info(self, model_configuration_id: str) -> ChatModelRuntimeInfo:
         return self._model_factory.get_info(model_configuration_id)
@@ -57,6 +60,7 @@ class AgentScopeChatAgent:
         model_configuration_id: str,
         messages: list[ChatMessage],
         web_search_enabled: bool = False,
+        skill_ids: list[str] | None = None,
     ) -> AsyncIterator[ChatAgentEvent]:
         info = self._model_factory.get_info(model_configuration_id)
         model = self._model_factory.create(model_configuration_id)
@@ -78,6 +82,15 @@ class AgentScopeChatAgent:
                     self._web_search,
                 )
             )
+        if skill_ids:
+            if self._skill_resolver is None:
+                raise ValueError("Skill resolver is not configured")
+            allowed = self._skill_resolver.resolve_tool_names(skill_ids)
+            tool_map = {tool.name: tool for tool in tools}
+            unknown_tools = allowed - set(tool_map)
+            if unknown_tools:
+                raise ValueError(f"Skill 引用了未注册工具: {sorted(unknown_tools)}")
+            tools = [tool_map[name] for name in allowed]
         toolkit = Toolkit(tools=tools)
         agent = Agent(
             name="local_general_assistant",

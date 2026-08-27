@@ -74,6 +74,7 @@ class ChatRunService:
         content: str,
         web_search_enabled: bool,
         parts: list[ChatContentPart] | None = None,
+        skill_ids: list[str] | None = None,
     ) -> dict[str, Any]:
         conversation = self.repository.get_conversation(conversation_id)
         if conversation is None:
@@ -96,7 +97,9 @@ class ChatRunService:
             user_message.id,
             web_search_enabled,
         )
-        task = asyncio.create_task(self._execute_run(run.id), name=f"chat-run-{run.id}")
+        task = asyncio.create_task(
+            self._execute_run(run.id, skill_ids or []), name=f"chat-run-{run.id}"
+        )
         self._tasks[run.id] = task
         return {
             "run": self.run_dict(run),
@@ -132,7 +135,7 @@ class ChatRunService:
     ) -> AsyncIterator[ChatStreamEvent | None]:
         return self.event_broker.subscribe(run_id, after_event_id)
 
-    async def _execute_run(self, run_id: str) -> None:
+    async def _execute_run(self, run_id: str, skill_ids: list[str]) -> None:
         try:
             run = self.repository.update_run(
                 run_id, {"status": "RUNNING", "started_at": utcnow()}
@@ -153,6 +156,7 @@ class ChatRunService:
                     "conversationId": run.conversation_id,
                     "modelConfigurationId": run.model_configuration_id,
                     "webSearchEnabled": run.web_search_enabled,
+                    "skillIds": skill_ids,
                 },
             )
             await self.event_broker.publish(
@@ -173,6 +177,7 @@ class ChatRunService:
                 run.model_configuration_id,
                 messages,
                 run.web_search_enabled,
+                skill_ids,
             ):
                 if event.type == "message.delta":
                     streamed_content += str(event.data.get("delta", ""))

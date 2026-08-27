@@ -16,4 +16,5 @@ class ChatAgentPort(Protocol):
         model_configuration_id: str,
         messages: list[ChatMessage],
         web_search_enabled: bool = False,
+        skill_ids: list[str] | None = None,
     ) -> AsyncIterator[ChatAgentEvent]: ...

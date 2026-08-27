@@ -6,10 +6,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.agents import AgentScopeChatAgent
+from app.agents.skill_resolver import SkillResolver
 from app.api.chat_routes import router as chat_router
 from app.api.learning_routes import router as learning_router
 from app.api.model_configuration_routes import router as model_configuration_router
 from app.api.ocr_routes import router as ocr_router
+from app.api.plugin_routes import router as plugin_router
 from app.api.resource_routes import router as resource_router
 from app.api.response import ApiResponse
 from app.api.system_settings_routes import router as system_settings_router
@@ -20,6 +22,7 @@ from app.application.learning_resource_index_service import LearningResourceInde
 from app.application.learning_service import LearningService
 from app.application.model_configuration_service import ModelConfigurationService
 from app.application.ocr_tool_service import OcrToolService
+from app.application.plugin_service import PluginService
 from app.application.resource_index_service import ResourceIndexService
 from app.application.resource_service import ResourceService
 from app.application.resource_tool_service import ResourceToolService
@@ -37,6 +40,7 @@ from app.infrastructure.persistence.repositories.learning_repository import Lear
 from app.infrastructure.persistence.repositories.model_configuration_repository import (
     ModelConfigurationRepository,
 )
+from app.infrastructure.persistence.repositories.plugin_repository import PluginRepository
 from app.infrastructure.persistence.repositories.resource_index_job_repository import (
     ResourceIndexJobRepository,
 )
@@ -45,6 +49,7 @@ from app.infrastructure.persistence.repositories.system_setting_repository impor
     SystemSettingRepository,
 )
 from app.infrastructure.persistence.repositories.theme_repository import SqliteThemeRepository
+from app.infrastructure.plugins.manifest_validator import ManifestValidator
 from app.infrastructure.providers import (
     ModelRuntimeFactory,
     SiliconFlowEmbeddingAdapter,
@@ -96,12 +101,18 @@ learning_resource_index_service = LearningResourceIndexService(
     resource_index_service,
 )
 resource_tool_service = ResourceToolService(resource_service, ocr_tool_service)
+plugin_service = PluginService(
+    PluginRepository(create_session_factory(engine)),
+    ManifestValidator(),
+)
+plugin_service.ensure_builtin_skills()
 chat_repository = ChatRepository(create_session_factory(engine))
 chat_event_broker = ChatEventBroker()
 chat_agent = AgentScopeChatAgent(
     ModelRuntimeFactory(model_configuration_repository, secret_cipher),
     web_search_service,
     resource_tool_service,
+    SkillResolver(plugin_service),
 )
 chat_run_service = ChatRunService(chat_repository, chat_agent, chat_event_broker)
 
@@ -118,6 +129,7 @@ app.include_router(learning_router, prefix="/api")
 app.include_router(model_configuration_router, prefix="/api")
 app.include_router(system_settings_router, prefix="/api")
 app.include_router(ocr_router, prefix="/api")
+app.include_router(plugin_router, prefix="/api")
 app.include_router(chat_router, prefix="/api")
 app.include_router(resource_router, prefix="/api")
 

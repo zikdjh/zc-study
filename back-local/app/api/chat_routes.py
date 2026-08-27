@@ -57,6 +57,7 @@ class ChatRunRequest(BaseModel):
     parts: list[ChatContentPartRequest] = Field(default_factory=list, max_length=64)
     modelConfigurationId: str = Field(min_length=1, max_length=36)
     webSearchEnabled: bool = False
+    skillIds: list[str] = Field(default_factory=list, max_length=16)
 
 
 def get_service() -> ChatRunService:
@@ -158,6 +159,7 @@ async def start_run(
             request.content,
             request.webSearchEnabled,
             [ChatContentPart.from_dict(part.model_dump()) for part in request.parts],
+            request.skillIds,
         )
     except LookupError as error:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(error)) from error
