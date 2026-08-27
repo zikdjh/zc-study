@@ -25,6 +25,7 @@ from .chat import (
     ChatRunModel,
     ChatToolInvocationModel,
 )
+from .plugin import PluginPackageModel, PluginPermissionModel, PluginSkillModel, SkillRunModel
 
 __all__ = [
     "AssessmentReportModel",
@@ -48,4 +49,8 @@ __all__ = [
     "ChatMessageModel",
     "ChatRunModel",
     "ChatToolInvocationModel",
+    "PluginPackageModel",
+    "PluginPermissionModel",
+    "PluginSkillModel",
+    "SkillRunModel",
 ]
