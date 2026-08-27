@@ -495,6 +495,7 @@ export function ChatView() {
         modelConfigurationId: selectedModel.id,
         webSearchEnabled: webSearch,
         skillIds: selectedSkillIds,
+        skillConfirmationAccepted: confirmed,
       })
       const streamingId = `stream-${result.run.id}`
       const streamingMessage: ChatMessage = {

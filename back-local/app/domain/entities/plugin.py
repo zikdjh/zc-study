@@ -58,3 +58,17 @@ class PluginPackage:
     error_message: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+
+@dataclass(slots=True, frozen=True)
+class SkillRun:
+    id: str
+    plugin_id: str
+    skill_id: str
+    status: str
+    requested_permissions: list[str] = field(default_factory=list)
+    tool_calls: list[dict[str, Any]] = field(default_factory=list)
+    error_message: str | None = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    created_at: datetime | None = None

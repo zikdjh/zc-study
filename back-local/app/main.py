@@ -14,6 +14,7 @@ from app.api.ocr_routes import router as ocr_router
 from app.api.plugin_routes import router as plugin_router
 from app.api.resource_routes import router as resource_router
 from app.api.response import ApiResponse
+from app.api.skill_run_routes import router as skill_run_router
 from app.api.system_settings_routes import router as system_settings_router
 from app.api.theme_routes import router as theme_router
 from app.application.chat_events import ChatEventBroker
@@ -22,6 +23,7 @@ from app.application.learning_resource_index_service import LearningResourceInde
 from app.application.learning_service import LearningService
 from app.application.model_configuration_service import ModelConfigurationService
 from app.application.ocr_tool_service import OcrToolService
+from app.application.permission_policy import PermissionPolicy
 from app.application.plugin_service import PluginService
 from app.application.resource_index_service import ResourceIndexService
 from app.application.resource_service import ResourceService
@@ -114,7 +116,13 @@ chat_agent = AgentScopeChatAgent(
     resource_tool_service,
     SkillResolver(plugin_service),
 )
-chat_run_service = ChatRunService(chat_repository, chat_agent, chat_event_broker)
+chat_run_service = ChatRunService(
+    chat_repository,
+    chat_agent,
+    chat_event_broker,
+    PermissionPolicy(plugin_service),
+    plugin_service,
+)
 
 app = FastAPI(title="Agent Lab Local API", version="0.1.0")
 app.add_middleware(
@@ -130,6 +138,7 @@ app.include_router(model_configuration_router, prefix="/api")
 app.include_router(system_settings_router, prefix="/api")
 app.include_router(ocr_router, prefix="/api")
 app.include_router(plugin_router, prefix="/api")
+app.include_router(skill_run_router, prefix="/api")
 app.include_router(chat_router, prefix="/api")
 app.include_router(resource_router, prefix="/api")
 

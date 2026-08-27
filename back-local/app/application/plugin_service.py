@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 from app.infrastructure.persistence.models.plugin import PluginPackageModel
@@ -87,7 +88,92 @@ class PluginService:
     def delete(self, plugin_id: str) -> bool:
         return self.repository.delete(plugin_id)
 
+    def create_skill_runs(self, evaluations: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        runs = [
+            self.repository.create_skill_run(
+                str(item["pluginId"]),
+                str(item["skillId"]),
+                [str(value) for value in item.get("permissions", [])],
+            )
+            for item in evaluations
+        ]
+        return [
+            {
+                **self._skill_run_dict(run),
+                "tools": list(evaluation.get("tools", [])),
+                "confirmationRequired": bool(evaluation.get("confirmationRequired")),
+            }
+            for run, evaluation in zip(runs, evaluations, strict=True)
+        ]
+
+    def start_skill_runs(self, run_ids: list[str]) -> None:
+        started_at = datetime.now(UTC)
+        for run_id in run_ids:
+            self.repository.update_skill_run(
+                run_id,
+                {"status": "RUNNING", "started_at": started_at},
+            )
+
+    def finish_skill_runs(
+        self,
+        run_ids: list[str],
+        *,
+        status: str,
+        tool_calls: list[dict[str, Any]],
+        error_message: str | None = None,
+    ) -> None:
+        finished_at = datetime.now(UTC)
+        for run_id in run_ids:
+            self.repository.update_skill_run(
+                run_id,
+                {
+                    "status": status,
+                    "tool_calls": tool_calls,
+                    "error_message": error_message,
+                    "finished_at": finished_at,
+                },
+            )
+
+    def finish_skill_run(
+        self,
+        run_id: str,
+        *,
+        status: str,
+        tool_calls: list[dict[str, Any]],
+        error_message: str | None = None,
+    ) -> None:
+        self.repository.update_skill_run(
+            run_id,
+            {
+                "status": status,
+                "tool_calls": tool_calls,
+                "error_message": error_message,
+                "finished_at": datetime.now(UTC),
+            },
+        )
+
+    def list_skill_runs(self, limit: int = 100) -> list[dict[str, Any]]:
+        return [
+            self._skill_run_dict(run)
+            for run in self.repository.list_skill_runs(max(1, min(limit, 200)))
+        ]
+
     @staticmethod
     def _to_dict(model: PluginPackageModel) -> dict[str, Any]:
         manifest = model.manifest or {}
         return {"id": model.id, "name": model.name, "version": model.version, "apiVersion": model.api_version, "entrypoint": model.entrypoint, "status": model.status, "skills": manifest.get("skills", []), "tools": manifest.get("tools", []), "permissions": manifest.get("permissions", {}), "configSchema": manifest.get("configSchema"), "errorMessage": model.error_message, "createdAt": model.created_at, "updatedAt": model.updated_at}
+
+    @staticmethod
+    def _skill_run_dict(run: Any) -> dict[str, Any]:
+        return {
+            "id": run.id,
+            "pluginId": run.plugin_id,
+            "skillId": run.skill_id,
+            "status": run.status,
+            "requestedPermissions": run.requested_permissions,
+            "toolCalls": run.tool_calls,
+            "errorMessage": run.error_message,
+            "startedAt": run.started_at,
+            "finishedAt": run.finished_at,
+            "createdAt": run.created_at,
+        }

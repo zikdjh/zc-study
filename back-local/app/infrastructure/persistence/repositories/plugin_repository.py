@@ -7,10 +7,12 @@ from typing import Any
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.domain.entities.plugin import SkillRun
 from app.infrastructure.persistence.models.plugin import (
     PluginPackageModel,
     PluginPermissionModel,
     PluginSkillModel,
+    SkillRunModel,
 )
 
 
@@ -71,3 +73,50 @@ class PluginRepository:
                 return False
             session.delete(model)
             return True
+
+    def create_skill_run(
+        self,
+        plugin_id: str,
+        skill_id: str,
+        requested_permissions: list[str],
+    ) -> SkillRun:
+        with self._session_factory.begin() as session:
+            model = SkillRunModel(
+                plugin_id=plugin_id,
+                skill_id=skill_id,
+                status="QUEUED",
+                requested_permissions=requested_permissions,
+            )
+            session.add(model)
+            session.flush()
+            return self._skill_run(model)
+
+    def update_skill_run(self, run_id: str, values: dict[str, Any]) -> SkillRun | None:
+        with self._session_factory.begin() as session:
+            model = session.get(SkillRunModel, run_id)
+            if model is None:
+                return None
+            for key, value in values.items():
+                setattr(model, key, value)
+            session.flush()
+            return self._skill_run(model)
+
+    def list_skill_runs(self, limit: int = 100) -> list[SkillRun]:
+        with self._session_factory() as session:
+            statement = select(SkillRunModel).order_by(SkillRunModel.created_at.desc()).limit(limit)
+            return [self._skill_run(model) for model in session.scalars(statement).all()]
+
+    @staticmethod
+    def _skill_run(model: SkillRunModel) -> SkillRun:
+        return SkillRun(
+            id=model.id,
+            plugin_id=model.plugin_id,
+            skill_id=model.skill_id,
+            status=model.status,
+            requested_permissions=list(model.requested_permissions or []),
+            tool_calls=list(model.tool_calls or []),
+            error_message=model.error_message,
+            started_at=model.started_at,
+            finished_at=model.finished_at,
+            created_at=model.created_at,
+        )

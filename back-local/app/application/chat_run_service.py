@@ -10,6 +10,8 @@ from typing import Any
 
 from app.application.chat_content import flatten_parts, normalize_parts, split_assistant_content
 from app.application.chat_events import ChatEventBroker, ChatStreamEvent
+from app.application.permission_policy import PermissionPolicy
+from app.application.plugin_service import PluginService
 from app.domain.entities.chat import ChatContentPart, ChatConversation, ChatMessage, ChatRun
 from app.domain.ports import ChatAgentPort, ChatRepositoryPort
 
@@ -29,10 +31,14 @@ class ChatRunService:
         repository: ChatRepositoryPort,
         agent: ChatAgentPort,
         event_broker: ChatEventBroker,
+        permission_policy: PermissionPolicy | None = None,
+        plugin_service: PluginService | None = None,
     ) -> None:
         self.repository = repository
         self.agent = agent
         self.event_broker = event_broker
+        self.permission_policy = permission_policy
+        self.plugin_service = plugin_service
         self._tasks: dict[str, asyncio.Task[None]] = {}
 
     def list_conversations(self) -> list[dict[str, Any]]:
@@ -75,10 +81,19 @@ class ChatRunService:
         web_search_enabled: bool,
         parts: list[ChatContentPart] | None = None,
         skill_ids: list[str] | None = None,
+        skill_confirmation_accepted: bool = False,
     ) -> dict[str, Any]:
         conversation = self.repository.get_conversation(conversation_id)
         if conversation is None:
             raise LookupError("conversation not found")
+        selected_skill_ids = skill_ids or []
+        skill_evaluations: list[dict[str, Any]] = []
+        if selected_skill_ids:
+            if self.permission_policy is None or self.plugin_service is None:
+                raise ValueError("Skill permission policy is not configured")
+            skill_evaluations = self.permission_policy.evaluate(selected_skill_ids)
+            if any(item["confirmationRequired"] for item in skill_evaluations) and not skill_confirmation_accepted:
+                raise ValueError("所选 Skill 需要用户确认后才能执行")
         model_info = self.agent.get_model_info(model_configuration_id)
         user_parts = normalize_parts(parts, content.strip())
         message_content = flatten_parts(user_parts).strip()
@@ -97,8 +112,13 @@ class ChatRunService:
             user_message.id,
             web_search_enabled,
         )
+        skill_runs = (
+            self.plugin_service.create_skill_runs(skill_evaluations)
+            if skill_evaluations and self.plugin_service is not None
+            else []
+        )
         task = asyncio.create_task(
-            self._execute_run(run.id, skill_ids or []), name=f"chat-run-{run.id}"
+            self._execute_run(run.id, selected_skill_ids, skill_runs), name=f"chat-run-{run.id}"
         )
         self._tasks[run.id] = task
         return {
@@ -110,6 +130,7 @@ class ChatRunService:
                 "contextWindow": model_info.context_window,
                 "compressionContextWindow": model_info.compression_context_window,
             },
+            "skillRuns": skill_runs,
         }
 
     async def cancel_run(self, run_id: str) -> bool:
@@ -135,13 +156,34 @@ class ChatRunService:
     ) -> AsyncIterator[ChatStreamEvent | None]:
         return self.event_broker.subscribe(run_id, after_event_id)
 
-    async def _execute_run(self, run_id: str, skill_ids: list[str]) -> None:
+    async def _execute_run(
+        self,
+        run_id: str,
+        skill_ids: list[str],
+        skill_runs: list[dict[str, Any]],
+    ) -> None:
+        skill_run_ids = [str(item["id"]) for item in skill_runs]
+        skill_tool_calls: dict[str, list[dict[str, Any]]] = {
+            str(item["id"]): [] for item in skill_runs
+        }
         try:
             run = self.repository.update_run(
                 run_id, {"status": "RUNNING", "started_at": utcnow()}
             )
             if run is None or run.model_configuration_id is None:
                 raise RuntimeError("chat run is missing its model configuration")
+            if self.plugin_service is not None and skill_run_ids:
+                self.plugin_service.start_skill_runs(skill_run_ids)
+                for item in skill_runs:
+                    await self.event_broker.publish(
+                        run_id,
+                        "skill.started",
+                        {
+                            "skillRunId": item["id"],
+                            "pluginId": item["pluginId"],
+                            "skillId": item["skillId"],
+                        },
+                    )
             messages = self.repository.list_messages(run.conversation_id)
             model_info = self.agent.get_model_info(run.model_configuration_id)
             context_tokens = 256 + sum(
@@ -185,11 +227,22 @@ class ChatRunService:
                 elif event.type == "agent.completed":
                     final_content = str(event.data.get("content", "")).strip()
                 elif event.type == "tool.started":
+                    tool_call_id = str(event.data.get("toolCallId", ""))
+                    tool_name = str(event.data.get("toolName", "unknown"))
                     self.repository.start_tool_invocation(
                         run_id,
-                        str(event.data.get("toolCallId", "")),
-                        str(event.data.get("toolName", "unknown")),
+                        tool_call_id,
+                        tool_name,
                     )
+                    for item in skill_runs:
+                        if tool_name in item.get("tools", []):
+                            skill_tool_calls[str(item["id"])].append(
+                                {
+                                    "toolCallId": tool_call_id,
+                                    "toolName": tool_name,
+                                    "status": "RUNNING",
+                                }
+                            )
                     await self.event_broker.publish(run_id, event.type, event.data)
                 elif event.type == "tool.completed":
                     metadata = event.data.get("metadata")
@@ -217,6 +270,13 @@ class ChatRunService:
                             "工具调用失败" if "error" in status_value.lower() else None
                         ),
                     )
+                    tool_call_id = str(event.data.get("toolCallId", ""))
+                    for calls in skill_tool_calls.values():
+                        for call in calls:
+                            if call["toolCallId"] == tool_call_id:
+                                call["status"] = status_value
+                                if summary:
+                                    call["resultSummary"] = summary
                     await self.event_broker.publish(run_id, event.type, event.data)
                 else:
                     await self.event_broker.publish(run_id, event.type, event.data)
@@ -241,6 +301,19 @@ class ChatRunService:
                 status="COMPLETED",
                 assistant_message_id=assistant_message.id,
             )
+            if self.plugin_service is not None:
+                for item in skill_runs:
+                    skill_run_id = str(item["id"])
+                    self.plugin_service.finish_skill_run(
+                        skill_run_id,
+                        status="COMPLETED",
+                        tool_calls=skill_tool_calls[skill_run_id],
+                    )
+                    await self.event_broker.publish(
+                        run_id,
+                        "skill.completed",
+                        {"skillRunId": skill_run_id},
+                    )
             await self.event_broker.publish(
                 run_id,
                 "message.completed",
@@ -252,6 +325,13 @@ class ChatRunService:
             )
         except asyncio.CancelledError:
             self.repository.finish_run(run_id, status="CANCELLED")
+            if self.plugin_service is not None:
+                for skill_run_id in skill_run_ids:
+                    self.plugin_service.finish_skill_run(
+                        skill_run_id,
+                        status="CANCELLED",
+                        tool_calls=skill_tool_calls[skill_run_id],
+                    )
             await self.event_broker.publish(run_id, "run.cancelled", {"runId": run_id})
             raise
         except Exception as error:  # noqa: BLE001 - terminal run boundary
@@ -261,6 +341,19 @@ class ChatRunService:
                 error_code=error.__class__.__name__,
                 error_message=str(error)[:500],
             )
+            if self.plugin_service is not None:
+                for skill_run_id in skill_run_ids:
+                    self.plugin_service.finish_skill_run(
+                        skill_run_id,
+                        status="FAILED",
+                        tool_calls=skill_tool_calls[skill_run_id],
+                        error_message=str(error)[:500],
+                    )
+                    await self.event_broker.publish(
+                        run_id,
+                        "skill.failed",
+                        {"skillRunId": skill_run_id, "message": "Skill 执行失败"},
+                    )
             await self.event_broker.publish(
                 run_id,
                 "run.failed",
