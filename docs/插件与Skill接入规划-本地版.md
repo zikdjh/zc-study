@@ -1,12 +1,12 @@
 # 插件与 Skill 接入规划 - Local 版
 
-> 版本：v1.0
+> 版本：v1.1
 > 日期：2026-08-27
-> 状态：规划中
+> 状态：P1 基线已落地，P2 本地安装与管理工作区规划中
 
 ## 1. 目标与边界
 
-Local 版增加可安装、可启停、可配置的插件与 Skill 扩展能力，让通用聊天和学习模块按需获得新的工作流、工具和资源处理能力。项目内扩展必须通过 Local Registry 注册并经过权限校验，不直接复用 Codex 的 `.codex/skills` 或其它开发工具目录。
+Local 版增加可启停、可配置的插件与 Skill 扩展能力，让通用聊天和学习模块按需获得新的工作流、工具和资源处理能力。当前已落地 manifest-only 注册链路；本地 ZIP/目录安装属于下一阶段。项目内扩展必须通过 Local Registry 注册并经过权限校验，不直接复用 Codex 的 `.codex/skills` 或其它开发工具目录。
 
 - **Skill** 是任务说明、提示词模板、输入输出约束和工作流编排，不默认包含任意 Python 代码。
 - **插件** 是 Skill、工具适配器、配置 schema 和静态资源的可安装包；插件不能绕过端口直接访问 SQLite、Zvec、DiskCache、本地文件或 API Key。
@@ -26,7 +26,7 @@ Local 版增加可安装、可启停、可配置的插件与 Skill 扩展能力�
 
 ## 3. 包格式
 
-首期支持本地目录和 ZIP 安装，统一使用 `plugin.json`。`id`、`version`、`apiVersion`、文件校验和必填；安装时拒绝路径穿越、重复 ID 和不兼容 API 版本。Skill 文件使用受控 Markdown front matter，声明输入输出 schema、工具白名单和确认策略。工具描述只引用已注册的 application 能力，不允许嵌入 SQL、Python 表达式或 shell 命令。ZIP 先解压到 staging 目录并校验文件清单，再原子移动到 `data/plugins/{pluginId}/{version}/`。
+目标包格式统一使用 `plugin.json`。当前 P1 仅接受 manifest JSON，校验 `id`、`version`、`apiVersion`、Skill 输入输出 schema、工具白名单和权限枚举，并以禁用状态写入 SQLite；不执行插件代码。P2 才支持本地目录和 ZIP，届时增加文件校验和、路径穿越、压缩包大小/炸弹、重复 ID、版本兼容和 staging 原子安装校验。工具描述只引用已注册的 application 能力，不允许嵌入 SQL、Python 表达式或 shell 命令。
 
 ```json
 {
@@ -53,18 +53,28 @@ Local 版增加可安装、可启停、可配置的插件与 Skill 扩展能力�
 ## 4. 分层架构
 
 ```text
-Plugin API -> PluginApplicationService -> Registry / Validator
-  -> PermissionPolicy / UserConfirmationPort -> SkillResolver
-  -> AgentScopeToolkitFactory -> application ports -> infrastructure adapters
+Plugin API -> PluginService -> Registry / ManifestValidator
+  -> SkillResolver -> AgentScope Toolkit (受控工具白名单)
+  -> application ports -> infrastructure adapters
+
+P2 追加 `PermissionPolicy`、`UserConfirmationPort`、`ToolkitFactory` 和 `SkillRun` 审计写入；当前 P1 的确认提示由聊天前端完成，后端已执行 Skill 权限与工具映射校验。
 ```
 
 建议新增模块：`domain/entities/plugin.py`、`domain/ports/plugin_registry.py`、`domain/ports/skill_registry.py`、`application/plugin_service.py`、`application/skill_service.py`、`infrastructure/plugins/package_store.py`、`infrastructure/plugins/manifest_validator.py`、`infrastructure/plugins/skill_loader.py`、`api/plugin_routes.py`、`agents/skill_resolver.py` 和 `agents/plugin_toolkit.py`。
 
-AgentScope 调用链调整为：
+当前 P1 调用链为：
 
 ```text
-ChatRunService -> SkillResolver -> PermissionPolicy -> ToolkitFactory
-  -> AgentScope Agent / FunctionTool -> application 用例 -> SkillRun 审计
+ChatRunService -> SkillResolver -> AgentScope Toolkit (工具白名单)
+  -> AgentScope Agent / FunctionTool -> application 用例
+```
+
+P2 目标调用链为：
+
+```text
+ChatRunService -> SkillResolver -> PermissionPolicy -> UserConfirmationPort
+  -> ToolkitFactory -> AgentScope Agent / FunctionTool
+  -> application 用例 -> SkillRun 审计
 ```
 
 Skill 只能提供任务约束和工具白名单；真正的工具实现由后端注册表提供。Skill 解析失败、权限不足或工具超时必须回退为普通聊天回答，并在 SSE 中发送可读失败状态。
@@ -86,7 +96,7 @@ Skill 只能提供任务约束和工具白名单；真正的工具实现由后�
 
 ## 6. SQLite 与文件布局
 
-SQLite 保存 `plugin_packages`、`plugin_skills`、`plugin_permissions`、`skill_runs` 和 `plugin_configs`。插件包文件放在以下目录：
+SQLite 当前保存 `plugin_packages`、`plugin_skills`、`plugin_permissions` 和预留的 `skill_runs` 审计表；`plugin_configs` 与插件包文件存储在 P2 实现。插件包文件规划放在以下目录：
 
 ```text
 data/plugins/{pluginId}/{version}/
@@ -99,14 +109,14 @@ SQLite 是插件状态、权限和运行审计的唯一真源；manifest、schem
 ## 7. API 与前端工作区
 
 - `GET /api/plugins`：插件列表、状态、版本、权限摘要和错误状态。
-- `POST /api/plugins/install`：上传 ZIP 或导入本地目录，校验后安装为禁用状态。
+- `POST /api/plugins/install`：当前接收 manifest-only JSON，校验后以禁用状态写入 SQLite；ZIP/目录导入在 P2 实现。
 - `PATCH /api/plugins/{id}`：启用、禁用或切换版本。
 - `DELETE /api/plugins/{id}`：卸载并保留已有运行审计。
 - `GET /api/plugins/{id}/skills`：查看 Skill、输入输出约束和工具白名单。
 - `POST /api/plugins/{id}/validate`：校验 manifest、schema、工具引用和权限。
-- `GET /api/skill-runs`：查看运行审计和失败原因。
+- `GET /api/skill-runs`：P2 实现后查看运行审计和失败原因。
 
-React Local 增加“插件与 Skill”设置页，支持搜索、版本、状态和风险筛选；详情显示 Skill、工具、权限、配置项和校验和；启用前展示权限确认；支持导入、升级、禁用、卸载和回滚。通用聊天提供可选 Skill 入口，学习模块只展示支持当前画像的 Skill，不跨画像共享隐私上下文。
+React Local 当前在通用聊天底部提供已启用 Skill 多选入口，并在高风险权限 Skill 发送前提示确认；插件独立管理页、导入、升级、配置、卸载、回滚和运行审计属于 P2。学习模块只展示支持当前画像的 Skill，不跨画像共享隐私上下文。
 
 ## 8. 实施阶段
 
@@ -115,13 +125,14 @@ React Local 增加“插件与 Skill”设置页，支持搜索、版本、状�
 - 冻结 manifest v1、Skill front matter、工具 ID、权限枚举和版本兼容策略。
 - 完成路径穿越、ZIP 炸弹、重复 ID、版本降级和未知权限拒绝策略。
 
-### P1：内置 Skill Registry
+### P1：内置 Skill Registry（已落地）
 
 - 只支持随项目交付的 manifest-only Skill，不执行插件代码。
-- 注册 `SkillResolver`、`PermissionPolicy` 和 `ToolkitFactory`。
-- 接入现有搜索、资源读取、OCR、学习资源检索 application 工具。
+- 注册 `SkillResolver`、manifest 校验和 SQLite Registry；内置 `local-resource-tools:resource-reader` 默认启用。
+- 通用聊天按 `skillIds` 解析已启用 Skill，并按工具白名单构建 AgentScope `Toolkit`；当前接入资源检索、元数据、正文读取和 OCR 工具。
+- 前端支持 Skill 多选及网络/写入/模型调用权限确认提示；后端拒绝未授权权限和未注册工具引用。
 
-### P2：本地插件安装与配置
+### P2：本地插件安装与配置（待开始）
 
 - 支持本地 ZIP/目录安装、校验、禁用安装、升级和卸载。
 - 新增 SQLite 表、`data/plugins/` 包存储、配置 schema 和运行审计。
@@ -140,14 +151,14 @@ React Local 增加“插件与 Skill”设置页，支持搜索、版本、状�
 
 ## 9. 验收标准
 
-1. 未安装插件时，通用聊天、学习对话、资源库和搜索功能行为不变。
-2. 未授权的文件、网络、资源写入和模型调用会在工具执行前被拒绝，并产生审计记录。
+1. 未安装或未启用插件时，通用聊天、学习对话、资源库和搜索功能行为不变。
+2. 当前 P1 会在前端对高风险 Skill 提示确认，并在后端拒绝未授权权限或工具；完整服务端确认审计在 P2 完成。
 3. Skill 不能读取 API Key，不能直接访问 SQLite、Zvec、DiskCache 或任意文件路径。
-4. 恶意 ZIP、路径穿越包、未知权限包和不兼容版本包不会写入正式目录。
+4. P2 启用 ZIP/目录安装后，恶意 ZIP、路径穿越包、未知权限包和不兼容版本包不会写入正式目录。
 5. 插件禁用或卸载后，聊天、学习画像、资源和审计数据仍可读取。
 6. Skill 工具超时或崩溃只影响当前运行；SSE 返回明确失败事件。
 7. 普通聊天不使用学习 Skill 的画像上下文；学习 Skill 只能访问当前画像授权数据。
-8. React Local 可完成安装、校验、授权、启停、配置、升级、卸载和运行审计查看。
+8. P1 React Local 可完成 Skill 选择和权限确认提示；P2 再完成插件安装、授权、启停、配置、升级、卸载和运行审计查看。
 9. 插件安装包、配置导出和日志中不得出现 API Key 明文。
 
 ## 10. 测试计划
