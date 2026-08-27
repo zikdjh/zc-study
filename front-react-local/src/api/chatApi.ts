@@ -121,6 +121,7 @@ export async function startChatRun(
     parts: ChatContentPart[]
     modelConfigurationId: string
     webSearchEnabled: boolean
+    skillIds?: string[]
   },
 ): Promise<StartChatRunResult> {
   const response = await apiClient.post<ApiResponse<StartChatRunResult>>(

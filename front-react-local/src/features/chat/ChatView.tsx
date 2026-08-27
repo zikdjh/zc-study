@@ -19,6 +19,7 @@ import {
   SendIcon,
   StopCircleIcon,
   VideoIcon,
+  ToolsIcon,
 } from 'tdesign-icons-react'
 import {
   cancelChatRun,
@@ -36,6 +37,7 @@ import {
 } from '../../api/chatApi'
 import { listModelConfigurations, type ModelConfiguration } from '../../api/modelConfigurationApi'
 import { createRemoteResource, saveRemoteResourceLocally, type ResourceType } from '../../api/resourceApi'
+import { listPlugins, type LocalPlugin } from '../../api/pluginApi'
 import './chat.css'
 
 const ChatMarkdown = lazy(() => import('@tdesign-react/chat').then((module) => ({ default: module.ChatMarkdown })))
@@ -305,6 +307,11 @@ export function ChatView() {
   const [draft, setDraft] = useState('')
   const [conversationQuery, setConversationQuery] = useState('')
   const [webSearch, setWebSearch] = useState(false)
+  const [plugins, setPlugins] = useState<LocalPlugin[]>([])
+  const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([])
+  const [skillPickerOpen, setSkillPickerOpen] = useState(false)
+  const [skillConfirmationOpen, setSkillConfirmationOpen] = useState(false)
+  const [pendingSend, setPendingSend] = useState<string | null>(null)
   const [toolStatus, setToolStatus] = useState<ToolStatus | null>(null)
   const [models, setModels] = useState<ModelConfiguration[]>([])
   const [selectedModelId, setSelectedModelId] = useState('')
@@ -315,6 +322,7 @@ export function ChatView() {
   const [errorMessage, setErrorMessage] = useState('')
   const [serverContextTokens, setServerContextTokens] = useState<number | null>(null)
   const modelPickerRef = useRef<HTMLDivElement>(null)
+  const skillPickerRef = useRef<HTMLDivElement>(null)
   const eventSourceRef = useRef<EventSource | null>(null)
   const messageScrollRef = useRef<HTMLDivElement>(null)
 
@@ -342,13 +350,23 @@ export function ChatView() {
   const contextUsage = Math.min(100, (contextTokens / contextWindow) * 100)
   const compressionPoint = Math.min(100, (compressionWindow / contextWindow) * 100)
   const compressionPending = contextTokens >= compressionWindow
+  const availableSkills = useMemo(
+    () => plugins.filter((plugin) => plugin.status === 'ENABLED').flatMap((plugin) => plugin.skills.map((skill) => ({ plugin, skill, ref: `${plugin.id}:${skill.id}` }))),
+    [plugins],
+  )
+  const selectedSkills = useMemo(
+    () => availableSkills.filter((item) => selectedSkillIds.includes(item.ref)),
+    [availableSkills, selectedSkillIds],
+  )
+  const selectedSkillRequiresConfirmation = selectedSkills.some(({ skill, plugin }) => skill.confirmation !== 'never' || Object.entries(plugin.permissions).some(([key, value]) => ['resourceWrite', 'localFileWrite', 'network', 'modelCall'].includes(key) && (Array.isArray(value) ? value.length > 0 : Boolean(value))))
 
   useEffect(() => {
-    Promise.all([listModelConfigurations(), listChatConversations()])
-      .then(([modelItems, conversationItems]) => {
+    Promise.all([listModelConfigurations(), listChatConversations(), listPlugins()])
+      .then(([modelItems, conversationItems, pluginItems]) => {
         const enabled = modelItems.filter((item) => item.category === 'LLM' && item.enabled && item.keyConfigured)
         setModels(modelItems)
         setConversations(conversationItems)
+        setPlugins(pluginItems)
         setActiveId(conversationItems[0]?.id ?? '')
         setSelectedModelId(conversationItems[0]?.modelConfigurationId && enabled.some((item) => item.id === conversationItems[0].modelConfigurationId)
           ? conversationItems[0].modelConfigurationId
@@ -384,6 +402,7 @@ export function ChatView() {
     if (!modelPickerOpen) return
     function closeOnOutsideClick(event: MouseEvent) {
       if (!modelPickerRef.current?.contains(event.target as Node)) setModelPickerOpen(false)
+      if (!skillPickerRef.current?.contains(event.target as Node)) setSkillPickerOpen(false)
     }
     function closeOnEscape(event: globalThis.KeyboardEvent) {
       if (event.key === 'Escape') setModelPickerOpen(false)
@@ -394,7 +413,7 @@ export function ChatView() {
       document.removeEventListener('pointerdown', closeOnOutsideClick)
       document.removeEventListener('keydown', closeOnEscape)
     }
-  }, [modelPickerOpen])
+  }, [modelPickerOpen, skillPickerOpen])
 
   useEffect(() => {
     messageScrollRef.current?.scrollTo({ top: messageScrollRef.current.scrollHeight, behavior: 'smooth' })
@@ -450,11 +469,16 @@ export function ChatView() {
     return conversation
   }
 
-  async function sendMessage(content = draft) {
+  async function sendMessage(content = draft, confirmed = false) {
     const text = content.trim()
     if (!text || sending) return
     if (!selectedModel) {
       setErrorMessage('请先在服务配置中添加并启用一个已配置 API Key 的大语言模型')
+      return
+    }
+    if (!confirmed && selectedSkillIds.length > 0 && selectedSkillRequiresConfirmation) {
+      setPendingSend(text)
+      setSkillConfirmationOpen(true)
       return
     }
 
@@ -470,6 +494,7 @@ export function ChatView() {
         parts: [{ type: 'text', content: text }],
         modelConfigurationId: selectedModel.id,
         webSearchEnabled: webSearch,
+        skillIds: selectedSkillIds,
       })
       const streamingId = `stream-${result.run.id}`
       const streamingMessage: ChatMessage = {
@@ -577,6 +602,17 @@ export function ChatView() {
       setDraft(text)
       setErrorMessage(getApiErrorMessage(error, '发送消息失败'))
     }
+  }
+
+  function toggleSkill(ref: string) {
+    setSelectedSkillIds((current) => current.includes(ref) ? current.filter((item) => item !== ref) : [...current, ref])
+  }
+
+  function confirmSkillSend() {
+    const content = pendingSend
+    setPendingSend(null)
+    setSkillConfirmationOpen(false)
+    if (content) void sendMessage(content, true)
   }
 
   function finishStreaming() {
@@ -782,6 +818,37 @@ export function ChatView() {
                     </div>
                   )}
                 </div>
+                <div className={`skill-picker ${skillPickerOpen ? 'is-open' : ''}`} ref={skillPickerRef}>
+                  <button
+                    className={`skill-picker-trigger ${selectedSkillIds.length ? 'is-active' : ''}`}
+                    type="button"
+                    aria-haspopup="listbox"
+                    aria-expanded={skillPickerOpen}
+                    disabled={sending}
+                    onClick={() => setSkillPickerOpen((current) => !current)}
+                    title="选择 Skill"
+                  >
+                    <ToolsIcon />
+                    <span>{selectedSkillIds.length ? `Skill ${selectedSkillIds.length}` : 'Skill'}</span>
+                    <ChevronDownIcon />
+                  </button>
+                  {skillPickerOpen && (
+                    <div className="skill-picker-popover" role="listbox" aria-label="选择 Skill">
+                      <div className="skill-picker-heading"><strong>本次对话 Skill</strong><span>{availableSkills.length} 个可用</span></div>
+                      {availableSkills.length === 0 ? <p className="skill-picker-empty">暂无已启用 Skill</p> : (
+                        <div className="skill-picker-list">
+                          {availableSkills.map(({ plugin, skill, ref }) => (
+                            <label className="skill-picker-option" key={ref}>
+                              <input type="checkbox" checked={selectedSkillIds.includes(ref)} onChange={() => toggleSkill(ref)} />
+                              <span className="skill-picker-option-copy"><strong>{skill.name}</strong><small>{plugin.name} · {skill.tools.length ? skill.tools.join(', ') : '无工具'}</small></span>
+                              {skill.confirmation !== 'never' && <span className="skill-picker-risk">需确认</span>}
+                            </label>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
                 <Button shape="square" variant="text" aria-label="添加附件" icon={<AttachIcon />} disabled title="附件工具将在后续阶段接入" />
                 <Button
                   className={`web-search-toggle ${webSearch ? 'is-active' : ''}`}
@@ -805,6 +872,17 @@ export function ChatView() {
           <p className="composer-hint">Enter 发送，Shift + Enter 换行</p>
         </footer>
       </div>
+      {skillConfirmationOpen && (
+        <div className="skill-confirm-backdrop" role="presentation" onMouseDown={() => setSkillConfirmationOpen(false)}>
+          <section className="skill-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="skill-confirm-title" onMouseDown={(event) => event.stopPropagation()}>
+            <div className="skill-confirm-icon"><ToolsIcon /></div>
+            <h2 id="skill-confirm-title">确认启用 Skill</h2>
+            <p>所选 Skill 可能访问网络或修改本地资源。仅在本次发送中按声明的工具白名单执行。</p>
+            <div className="skill-confirm-list">{selectedSkills.map(({ plugin, skill }) => <span key={`${plugin.id}:${skill.id}`}>{plugin.name} / {skill.name}</span>)}</div>
+            <div className="skill-confirm-actions"><Button variant="text" onClick={() => { setSkillConfirmationOpen(false); setPendingSend(null) }}>取消</Button><Button theme="primary" onClick={confirmSkillSend}>继续发送</Button></div>
+          </section>
+        </div>
+      )}
     </section>
   )
 }
