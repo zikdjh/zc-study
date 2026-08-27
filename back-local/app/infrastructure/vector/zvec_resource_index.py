@@ -50,15 +50,20 @@ class ZvecLearningResourceIndex:
         self._validate_vector(vector)
         import zvec  # type: ignore[import-not-found]
 
-        query_type = getattr(zvec, "VectorQuery", getattr(zvec, "Query", None))
+        query_type = getattr(zvec, "Query", getattr(zvec, "VectorQuery", None))
         if query_type is None:
             raise RuntimeError("当前 Zvec SDK 不支持向量查询 API")
         results = self._open().query(
-            vectors=query_type(field_name=self.VECTOR_FIELD, vector=list(vector)),
+            queries=query_type(field_name=self.VECTOR_FIELD, vector=list(vector)),
             topk=max(1, min(top_k, 100)),
             include_vector=False,
         )
         return [self._result_dict(item) for item in results]
+
+    def close(self) -> None:
+        if self._collection is not None:
+            self._collection.close()
+            self._collection = None
 
     def _open(self) -> Any:
         if self._collection is not None:

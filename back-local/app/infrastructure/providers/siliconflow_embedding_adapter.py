@@ -24,10 +24,12 @@ class SiliconFlowEmbeddingAdapter:
             raise ValueError("embedding 输入不能为空")
         if dimensions != 1024:
             raise ValueError("本地资源索引固定使用 1024 维")
+        # SiliconFlow only accepts ``dimensions`` for Qwen3 embedding models;
+        # BGE-M3 has a fixed 1024-dimensional output and rejects the field.
         payload = self._post(
             f"{base_url.rstrip('/')}/embeddings",
             api_key,
-            {"model": model_id, "input": values, "dimensions": dimensions},
+            {"model": model_id, "input": values},
         )
         data = payload.get("data") if isinstance(payload, dict) else None
         if not isinstance(data, list):

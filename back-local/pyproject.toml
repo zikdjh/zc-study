@@ -11,6 +11,7 @@ dependencies = [
     "python-multipart>=0.0.20,<1.0",
     "diskcache>=5.6,<6.0",
     "agentscope[model-gemini]==2.0.6",
+    "zvec==0.7.0",
 ]
 
 [dependency-groups]
