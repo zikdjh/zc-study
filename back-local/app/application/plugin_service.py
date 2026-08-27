@@ -88,12 +88,17 @@ class PluginService:
     def delete(self, plugin_id: str) -> bool:
         return self.repository.delete(plugin_id)
 
-    def create_skill_runs(self, evaluations: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    def create_skill_runs(
+        self,
+        evaluations: list[dict[str, Any]],
+        chat_run_id: str | None = None,
+    ) -> list[dict[str, Any]]:
         runs = [
             self.repository.create_skill_run(
                 str(item["pluginId"]),
                 str(item["skillId"]),
                 [str(value) for value in item.get("permissions", [])],
+                chat_run_id,
             )
             for item in evaluations
         ]
@@ -113,6 +118,10 @@ class PluginService:
                 run_id,
                 {"status": "RUNNING", "started_at": started_at},
             )
+
+    def set_skill_runs_status(self, run_ids: list[str], status: str) -> None:
+        for run_id in run_ids:
+            self.repository.update_skill_run(run_id, {"status": status})
 
     def finish_skill_runs(
         self,
@@ -158,6 +167,23 @@ class PluginService:
             for run in self.repository.list_skill_runs(max(1, min(limit, 200)))
         ]
 
+    def list_skill_runs_for_chat_run(
+        self,
+        chat_run_id: str,
+        evaluations: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        evaluation_by_ref = {
+            f"{item['pluginId']}:{item['skillId']}": item for item in evaluations
+        }
+        result: list[dict[str, Any]] = []
+        for run in self.repository.list_skill_runs_for_chat_run(chat_run_id):
+            item = self._skill_run_dict(run)
+            evaluation = evaluation_by_ref.get(f"{run.plugin_id}:{run.skill_id}", {})
+            item["tools"] = list(evaluation.get("tools", []))
+            item["confirmationRequired"] = bool(evaluation.get("confirmationRequired"))
+            result.append(item)
+        return result
+
     @staticmethod
     def _to_dict(model: PluginPackageModel) -> dict[str, Any]:
         manifest = model.manifest or {}
@@ -167,6 +193,7 @@ class PluginService:
     def _skill_run_dict(run: Any) -> dict[str, Any]:
         return {
             "id": run.id,
+            "chatRunId": run.chat_run_id,
             "pluginId": run.plugin_id,
             "skillId": run.skill_id,
             "status": run.status,

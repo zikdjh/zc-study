@@ -68,6 +68,7 @@ class SkillRunModel(Base):
     __tablename__ = "skill_runs"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    chat_run_id: Mapped[str | None] = mapped_column(ForeignKey("chat_runs.id", ondelete="CASCADE"))
     plugin_id: Mapped[str] = mapped_column(String(120), nullable=False)
     skill_id: Mapped[str] = mapped_column(String(160), nullable=False)
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="QUEUED")

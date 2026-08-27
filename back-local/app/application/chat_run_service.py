@@ -92,8 +92,11 @@ class ChatRunService:
             if self.permission_policy is None or self.plugin_service is None:
                 raise ValueError("Skill permission policy is not configured")
             skill_evaluations = self.permission_policy.evaluate(selected_skill_ids)
-            if any(item["confirmationRequired"] for item in skill_evaluations) and not skill_confirmation_accepted:
-                raise ValueError("所选 Skill 需要用户确认后才能执行")
+        confirmation_required = bool(
+            skill_evaluations
+            and any(item["confirmationRequired"] for item in skill_evaluations)
+            and not skill_confirmation_accepted
+        )
         model_info = self.agent.get_model_info(model_configuration_id)
         user_parts = normalize_parts(parts, content.strip())
         message_content = flatten_parts(user_parts).strip()
@@ -111,18 +114,35 @@ class ChatRunService:
             model_configuration_id,
             user_message.id,
             web_search_enabled,
+            selected_skill_ids,
         )
         skill_runs = (
-            self.plugin_service.create_skill_runs(skill_evaluations)
+            self.plugin_service.create_skill_runs(skill_evaluations, run.id)
             if skill_evaluations and self.plugin_service is not None
             else []
         )
-        task = asyncio.create_task(
-            self._execute_run(run.id, selected_skill_ids, skill_runs), name=f"chat-run-{run.id}"
-        )
-        self._tasks[run.id] = task
+        if confirmation_required:
+            self.repository.update_run(
+                run.id,
+                {
+                    "status": "WAITING_CONFIRMATION",
+                    "error_code": "SKILL_CONFIRMATION_REQUIRED",
+                    "error_message": "所选 Skill 需要用户确认后才能执行",
+                },
+            )
+            if self.plugin_service is not None:
+                self.plugin_service.set_skill_runs_status(
+                    [str(item["id"]) for item in skill_runs], "WAITING_CONFIRMATION"
+                )
+            asyncio.create_task(
+                self._publish_confirmation_required(run.id, skill_runs),
+                name=f"chat-confirmation-{run.id}",
+            )
+        else:
+            self._schedule_run(run.id, selected_skill_ids, skill_runs)
+        persisted_run = self.repository.get_run(run.id) or run
         return {
-            "run": self.run_dict(run),
+            "run": self.run_dict(persisted_run),
             "userMessage": self.message_dict(user_message),
             "model": {
                 "id": model_info.id,
@@ -131,7 +151,35 @@ class ChatRunService:
                 "compressionContextWindow": model_info.compression_context_window,
             },
             "skillRuns": skill_runs,
+            "confirmationRequired": confirmation_required,
         }
+
+    def _schedule_run(
+        self,
+        run_id: str,
+        skill_ids: list[str],
+        skill_runs: list[dict[str, Any]],
+    ) -> None:
+        task = asyncio.create_task(
+            self._execute_run(run_id, skill_ids, skill_runs),
+            name=f"chat-run-{run_id}",
+        )
+        self._tasks[run_id] = task
+
+    async def _publish_confirmation_required(
+        self,
+        run_id: str,
+        skill_runs: list[dict[str, Any]],
+    ) -> None:
+        await self.event_broker.publish(
+            run_id,
+            "confirmation.required",
+            {
+                "runId": run_id,
+                "skillRuns": skill_runs,
+                "message": "所选 Skill 需要确认后才能执行",
+            },
+        )
 
     async def cancel_run(self, run_id: str) -> bool:
         run = self.repository.get_run(run_id)
@@ -141,11 +189,66 @@ class ChatRunService:
         if task and not task.done():
             task.cancel()
             return True
-        if run.status in {"QUEUED", "RUNNING"}:
+        if run.status in {"QUEUED", "RUNNING", "WAITING_CONFIRMATION"}:
+            if self.plugin_service is not None:
+                skill_runs = self.plugin_service.list_skill_runs_for_chat_run(
+                    run_id, []
+                )
+                self.plugin_service.set_skill_runs_status(
+                    [str(item["id"]) for item in skill_runs], "CANCELLED"
+                )
             self.repository.finish_run(run_id, status="CANCELLED")
             await self.event_broker.publish(run_id, "run.cancelled", {"runId": run_id})
             await self.event_broker.finish(run_id)
         return True
+
+    async def confirm_run(self, run_id: str, accepted: bool) -> dict[str, Any] | None:
+        run = self.repository.get_run(run_id)
+        if run is None or run.status != "WAITING_CONFIRMATION":
+            return None
+        if not accepted:
+            self.repository.finish_run(
+                run_id,
+                status="REJECTED",
+                error_code="SKILL_CONFIRMATION_REJECTED",
+                error_message="用户拒绝执行所选 Skill",
+            )
+            if self.plugin_service is not None:
+                skill_runs = self.plugin_service.list_skill_runs_for_chat_run(
+                    run_id, []
+                )
+                self.plugin_service.set_skill_runs_status(
+                    [str(item["id"]) for item in skill_runs], "REJECTED"
+                )
+            await self.event_broker.publish(
+                run_id,
+                "confirmation.rejected",
+                {"runId": run_id, "message": "已取消 Skill 执行"},
+            )
+            await self.event_broker.finish(run_id)
+            return self.get_run(run_id)
+        if self.permission_policy is None or self.plugin_service is None:
+            raise ValueError("Skill permission policy is not configured")
+        evaluations = self.permission_policy.evaluate(list(run.skill_ids))
+        skill_runs = self.plugin_service.list_skill_runs_for_chat_run(run_id, evaluations)
+        self.repository.update_run(
+            run_id,
+            {
+                "status": "QUEUED",
+                "error_code": None,
+                "error_message": None,
+            },
+        )
+        self.plugin_service.set_skill_runs_status(
+            [str(item["id"]) for item in skill_runs], "QUEUED"
+        )
+        self._schedule_run(run_id, list(run.skill_ids), skill_runs)
+        await self.event_broker.publish(
+            run_id,
+            "confirmation.accepted",
+            {"runId": run_id, "message": "已确认，开始执行 Skill"},
+        )
+        return self.get_run(run_id)
 
     def get_run(self, run_id: str) -> dict[str, Any] | None:
         run = self.repository.get_run(run_id)
@@ -410,6 +513,7 @@ class ChatRunService:
             "assistantMessageId": item.assistant_message_id,
             "status": item.status,
             "webSearchEnabled": item.web_search_enabled,
+            "skillIds": list(item.skill_ids),
             "promptTokens": item.prompt_tokens,
             "completionTokens": item.completion_tokens,
             "errorCode": item.error_code,

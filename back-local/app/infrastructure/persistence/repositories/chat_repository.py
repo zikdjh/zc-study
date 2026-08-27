@@ -128,6 +128,7 @@ class ChatRepository:
         model_configuration_id: str,
         user_message_id: str,
         web_search_enabled: bool,
+        skill_ids: list[str] | None = None,
     ) -> ChatRun:
         with self._session_factory.begin() as session:
             conversation = session.get(ChatConversationModel, conversation_id)
@@ -140,6 +141,7 @@ class ChatRepository:
                 model_configuration_id=model_configuration_id,
                 user_message_id=user_message_id,
                 web_search_enabled=web_search_enabled,
+                skill_ids=skill_ids or [],
             )
             session.add(model)
             session.flush()
@@ -274,6 +276,7 @@ class ChatRepository:
             assistant_message_id=model.assistant_message_id,
             status=model.status,
             web_search_enabled=model.web_search_enabled,
+            skill_ids=tuple(model.skill_ids or []),
             prompt_tokens=model.prompt_tokens,
             completion_tokens=model.completion_tokens,
             error_code=model.error_code,

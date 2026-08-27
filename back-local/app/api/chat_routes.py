@@ -61,6 +61,10 @@ class ChatRunRequest(BaseModel):
     skillConfirmationAccepted: bool = False
 
 
+class ChatRunConfirmationRequest(BaseModel):
+    accepted: bool = True
+
+
 def get_service() -> ChatRunService:
     from app.main import chat_run_service
 
@@ -203,6 +207,17 @@ async def stream_run_events(
     )
 
 
+@router.get("/runs/{run_id}", response_model=ApiResponse[dict[str, Any]])
+def get_run(
+    run_id: str,
+    service: ChatService,
+) -> ApiResponse[dict[str, Any]]:
+    result = service.get_run(run_id)
+    if result is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="chat run not found")
+    return ApiResponse.success(result)
+
+
 @router.post("/runs/{run_id}/cancel", response_model=ApiResponse[bool])
 async def cancel_run(
     run_id: str,
@@ -211,3 +226,21 @@ async def cancel_run(
     if not await service.cancel_run(run_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="chat run not found")
     return ApiResponse.success(True, "chat run cancelled")
+
+
+@router.post("/runs/{run_id}/confirm", response_model=ApiResponse[dict[str, Any]])
+async def confirm_run(
+    run_id: str,
+    request: ChatRunConfirmationRequest,
+    service: ChatService,
+) -> ApiResponse[dict[str, Any]]:
+    try:
+        result = await service.confirm_run(run_id, request.accepted)
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+    if result is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="chat run is not waiting for confirmation",
+        )
+    return ApiResponse.success(result, "chat run confirmation processed")

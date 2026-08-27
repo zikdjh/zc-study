@@ -74,6 +74,14 @@ export type StartChatRunResult = {
     contextWindow: number
     compressionContextWindow: number
   }
+  confirmationRequired: boolean
+  skillRuns: Array<{
+    id: string
+    pluginId: string
+    skillId: string
+    status: string
+    requestedPermissions: string[]
+  }>
 }
 
 export async function listChatConversations(): Promise<ChatConversation[]> {
@@ -136,6 +144,14 @@ export async function cancelChatRun(runId: string): Promise<void> {
   await apiClient.post<ApiResponse<boolean>>(`/chat/runs/${encodeURIComponent(runId)}/cancel`)
 }
 
+export async function confirmChatRun(runId: string, accepted: boolean): Promise<ChatRun> {
+  const response = await apiClient.post<ApiResponse<ChatRun>>(
+    `/chat/runs/${encodeURIComponent(runId)}/confirm`,
+    { accepted },
+  )
+  return response.data.data
+}
+
 type RunEventHandlers = {
   onDelta: (payload: { delta: string }) => void
   onContext?: (payload: {
@@ -144,6 +160,9 @@ type RunEventHandlers = {
     compressionContextWindow: number
   }) => void
   onCompleted: (payload: { message: ChatMessage }) => void
+  onConfirmationRequired?: (payload: { runId: string; message: string }) => void
+  onConfirmationAccepted?: (payload: { runId: string; message: string }) => void
+  onConfirmationRejected?: (payload: { runId: string; message: string }) => void
   onToolStarted?: (payload: {
     toolCallId: string
     toolName: string
@@ -184,6 +203,15 @@ export function subscribeChatRun(runId: string, handlers: RunEventHandlers): Eve
 
   source.addEventListener('context.updated', (event) => {
     handlers.onContext?.(JSON.parse((event as MessageEvent<string>).data))
+  })
+  source.addEventListener('confirmation.required', (event) => {
+    handlers.onConfirmationRequired?.(JSON.parse((event as MessageEvent<string>).data))
+  })
+  source.addEventListener('confirmation.accepted', (event) => {
+    handlers.onConfirmationAccepted?.(JSON.parse((event as MessageEvent<string>).data))
+  })
+  source.addEventListener('confirmation.rejected', (event) => {
+    handlers.onConfirmationRejected?.(JSON.parse((event as MessageEvent<string>).data))
   })
   source.addEventListener('message.delta', (event) => {
     handlers.onDelta(JSON.parse((event as MessageEvent<string>).data))

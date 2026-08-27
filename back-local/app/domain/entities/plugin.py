@@ -63,6 +63,7 @@ class PluginPackage:
 @dataclass(slots=True, frozen=True)
 class SkillRun:
     id: str
+    chat_run_id: str | None
     plugin_id: str
     skill_id: str
     status: str

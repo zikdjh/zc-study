@@ -80,6 +80,7 @@ class ChatRunModel(Base):
     )
     status: Mapped[str] = mapped_column(String(24), nullable=False, default="QUEUED")
     web_search_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    skill_ids: Mapped[list[str]] = mapped_column(JsonText, nullable=False, default=list)
     prompt_tokens: Mapped[int | None] = mapped_column(Integer)
     completion_tokens: Mapped[int | None] = mapped_column(Integer)
     error_code: Mapped[str | None] = mapped_column(String(80))

@@ -79,11 +79,13 @@ class PluginRepository:
         plugin_id: str,
         skill_id: str,
         requested_permissions: list[str],
+        chat_run_id: str | None = None,
     ) -> SkillRun:
         with self._session_factory.begin() as session:
             model = SkillRunModel(
                 plugin_id=plugin_id,
                 skill_id=skill_id,
+                chat_run_id=chat_run_id,
                 status="QUEUED",
                 requested_permissions=requested_permissions,
             )
@@ -106,10 +108,20 @@ class PluginRepository:
             statement = select(SkillRunModel).order_by(SkillRunModel.created_at.desc()).limit(limit)
             return [self._skill_run(model) for model in session.scalars(statement).all()]
 
+    def list_skill_runs_for_chat_run(self, chat_run_id: str) -> list[SkillRun]:
+        with self._session_factory() as session:
+            statement = (
+                select(SkillRunModel)
+                .where(SkillRunModel.chat_run_id == chat_run_id)
+                .order_by(SkillRunModel.created_at)
+            )
+            return [self._skill_run(model) for model in session.scalars(statement).all()]
+
     @staticmethod
     def _skill_run(model: SkillRunModel) -> SkillRun:
         return SkillRun(
             id=model.id,
+            chat_run_id=model.chat_run_id,
             plugin_id=model.plugin_id,
             skill_id=model.skill_id,
             status=model.status,

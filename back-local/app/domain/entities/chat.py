@@ -131,6 +131,7 @@ class ChatRun:
     finished_at: datetime | None
     created_at: datetime
     updated_at: datetime
+    skill_ids: tuple[str, ...] = ()
 
 
 @dataclass(slots=True, frozen=True)

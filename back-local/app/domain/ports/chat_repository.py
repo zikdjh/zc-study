@@ -43,6 +43,7 @@ class ChatRepositoryPort(Protocol):
         model_configuration_id: str,
         user_message_id: str,
         web_search_enabled: bool,
+        skill_ids: list[str] | None = None,
     ) -> ChatRun: ...
 
     def get_run(self, run_id: str) -> ChatRun | None: ...

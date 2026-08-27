@@ -23,6 +23,7 @@ import {
 } from 'tdesign-icons-react'
 import {
   cancelChatRun,
+  confirmChatRun,
   createChatConversation,
   deleteChatConversation,
   getApiErrorMessage,
@@ -311,7 +312,7 @@ export function ChatView() {
   const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([])
   const [skillPickerOpen, setSkillPickerOpen] = useState(false)
   const [skillConfirmationOpen, setSkillConfirmationOpen] = useState(false)
-  const [pendingSend, setPendingSend] = useState<string | null>(null)
+  const [pendingConfirmationRunId, setPendingConfirmationRunId] = useState('')
   const [toolStatus, setToolStatus] = useState<ToolStatus | null>(null)
   const [models, setModels] = useState<ModelConfiguration[]>([])
   const [selectedModelId, setSelectedModelId] = useState('')
@@ -358,8 +359,6 @@ export function ChatView() {
     () => availableSkills.filter((item) => selectedSkillIds.includes(item.ref)),
     [availableSkills, selectedSkillIds],
   )
-  const selectedSkillRequiresConfirmation = selectedSkills.some(({ skill, plugin }) => skill.confirmation !== 'never' || Object.entries(plugin.permissions).some(([key, value]) => ['resourceWrite', 'localFileWrite', 'network', 'modelCall'].includes(key) && (Array.isArray(value) ? value.length > 0 : Boolean(value))))
-
   useEffect(() => {
     Promise.all([listModelConfigurations(), listChatConversations(), listPlugins()])
       .then(([modelItems, conversationItems, pluginItems]) => {
@@ -469,19 +468,13 @@ export function ChatView() {
     return conversation
   }
 
-  async function sendMessage(content = draft, confirmed = false) {
+  async function sendMessage(content = draft) {
     const text = content.trim()
     if (!text || sending) return
     if (!selectedModel) {
       setErrorMessage('请先在服务配置中添加并启用一个已配置 API Key 的大语言模型')
       return
     }
-    if (!confirmed && selectedSkillIds.length > 0 && selectedSkillRequiresConfirmation) {
-      setPendingSend(text)
-      setSkillConfirmationOpen(true)
-      return
-    }
-
     try {
       setSending(true)
       setErrorMessage('')
@@ -495,7 +488,7 @@ export function ChatView() {
         modelConfigurationId: selectedModel.id,
         webSearchEnabled: webSearch,
         skillIds: selectedSkillIds,
-        skillConfirmationAccepted: confirmed,
+        skillConfirmationAccepted: false,
       })
       const streamingId = `stream-${result.run.id}`
       const streamingMessage: ChatMessage = {
@@ -505,7 +498,7 @@ export function ChatView() {
         role: 'ASSISTANT',
         content: '',
         parts: [{ type: 'text', content: '' }],
-        status: 'STREAMING',
+        status: result.confirmationRequired ? 'WAITING_CONFIRMATION' : 'STREAMING',
         metadata: { runId: result.run.id },
         createdAt: new Date().toISOString(),
       }
@@ -520,10 +513,29 @@ export function ChatView() {
         updatedAt: result.userMessage.createdAt,
       } : item))
       setActiveRunId(result.run.id)
+      if (result.confirmationRequired) {
+        setPendingConfirmationRunId(result.run.id)
+        setSkillConfirmationOpen(true)
+      }
 
       eventSourceRef.current?.close()
       eventSourceRef.current = subscribeChatRun(result.run.id, {
         onContext: (payload) => setServerContextTokens(payload.estimatedTokens),
+        onConfirmationRequired: ({ runId }) => {
+          setPendingConfirmationRunId(runId)
+          setSkillConfirmationOpen(true)
+        },
+        onConfirmationAccepted: () => {
+          setSkillConfirmationOpen(false)
+          setPendingConfirmationRunId('')
+          setMessages((current) => current.map((item) => item.id === streamingId ? { ...item, status: 'STREAMING' } : item))
+        },
+        onConfirmationRejected: ({ message }) => {
+          setMessages((current) => current.map((item) => item.id === streamingId
+            ? { ...item, content: message, parts: [{ type: 'text', content: message }], status: 'CANCELLED' }
+            : item))
+          finishStreaming()
+        },
         onDelta: ({ delta }) => {
           setMessages((current) => current.map((message) => message.id === streamingId
             ? {
@@ -609,11 +621,24 @@ export function ChatView() {
     setSelectedSkillIds((current) => current.includes(ref) ? current.filter((item) => item !== ref) : [...current, ref])
   }
 
-  function confirmSkillSend() {
-    const content = pendingSend
-    setPendingSend(null)
-    setSkillConfirmationOpen(false)
-    if (content) void sendMessage(content, true)
+  async function confirmSkillSend() {
+    if (!pendingConfirmationRunId) return
+    try {
+      await confirmChatRun(pendingConfirmationRunId, true)
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, '确认 Skill 执行失败'))
+    }
+  }
+
+  async function rejectSkillSend() {
+    if (!pendingConfirmationRunId) return
+    try {
+      await confirmChatRun(pendingConfirmationRunId, false)
+      setSkillConfirmationOpen(false)
+      setPendingConfirmationRunId('')
+    } catch (error) {
+      setErrorMessage(getApiErrorMessage(error, '取消 Skill 执行失败'))
+    }
   }
 
   function finishStreaming() {
@@ -721,10 +746,11 @@ export function ChatView() {
                       <strong>{message.role === 'ASSISTANT' ? '本地助手' : '你'}</strong>
                       <span>{formatMessageTime(message.createdAt)}</span>
                       {message.status === 'STREAMING' && <span className="streaming-status">生成中</span>}
+                      {message.status === 'WAITING_CONFIRMATION' && <span className="streaming-status">等待确认</span>}
                     </div>
                     {message.content || message.parts?.length ? (
                       <StructuredMessageContent message={message} />
-                    ) : <p>{message.status === 'STREAMING' ? '正在思考...' : ''}</p>}
+                    ) : <p>{message.status === 'STREAMING' ? '正在思考...' : message.status === 'WAITING_CONFIRMATION' ? '等待确认后继续执行...' : ''}</p>}
                   </div>
                 </article>
               ))}
@@ -874,13 +900,13 @@ export function ChatView() {
         </footer>
       </div>
       {skillConfirmationOpen && (
-        <div className="skill-confirm-backdrop" role="presentation" onMouseDown={() => setSkillConfirmationOpen(false)}>
+        <div className="skill-confirm-backdrop" role="presentation" onMouseDown={() => void rejectSkillSend()}>
           <section className="skill-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="skill-confirm-title" onMouseDown={(event) => event.stopPropagation()}>
             <div className="skill-confirm-icon"><ToolsIcon /></div>
             <h2 id="skill-confirm-title">确认启用 Skill</h2>
             <p>所选 Skill 可能访问网络或修改本地资源。仅在本次发送中按声明的工具白名单执行。</p>
             <div className="skill-confirm-list">{selectedSkills.map(({ plugin, skill }) => <span key={`${plugin.id}:${skill.id}`}>{plugin.name} / {skill.name}</span>)}</div>
-            <div className="skill-confirm-actions"><Button variant="text" onClick={() => { setSkillConfirmationOpen(false); setPendingSend(null) }}>取消</Button><Button theme="primary" onClick={confirmSkillSend}>继续发送</Button></div>
+            <div className="skill-confirm-actions"><Button variant="text" onClick={() => void rejectSkillSend()}>取消</Button><Button theme="primary" onClick={() => void confirmSkillSend()}>继续执行</Button></div>
           </section>
         </div>
       )}
