@@ -26,6 +26,7 @@
 .plugin-audit-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .plugin-audit-row small { min-width: 0; flex: 1; overflow: hidden; color: var(--app-text-muted); text-overflow: ellipsis; white-space: nowrap; }
 .plugin-audit-row code { color: var(--app-text-muted); font-size: 10px; }
+.plugin-schema-section pre { max-height: 220px; margin: 0; padding: 12px; overflow: auto; color: var(--app-text); background: var(--app-surface-muted); border-radius: 6px; font-size: 11px; line-height: 1.5; }
 .plugin-empty, .plugin-detail-placeholder { display: grid; min-height: 320px; place-items: center; align-content: center; gap: 8px; color: var(--app-text-muted); text-align: center; }
 .plugin-detail-placeholder svg { width: 38px; height: 38px; margin-bottom: 6px; color: var(--app-brand); }
 @media (max-width: 900px) { .plugin-layout { grid-template-columns: 1fr; } .plugin-management-view > .page-intro { align-items: flex-start; flex-direction: column; } }

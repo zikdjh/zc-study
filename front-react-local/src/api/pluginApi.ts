@@ -51,6 +51,11 @@ export async function listPluginSkills(pluginId: string): Promise<PluginSkill[]>
   return response.data.data
 }
 
+export async function getPluginConfigSchema(pluginId: string): Promise<Record<string, unknown>> {
+  const response = await apiClient.get<ApiResponse<Record<string, unknown>>>(`/plugins/${encodeURIComponent(pluginId)}/config-schema`)
+  return response.data.data
+}
+
 export async function setPluginStatus(pluginId: string, enabled: boolean): Promise<LocalPlugin> {
   const response = await apiClient.patch<ApiResponse<LocalPlugin>>(`/plugins/${encodeURIComponent(pluginId)}`, { enabled })
   return response.data.data

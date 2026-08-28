@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from app.infrastructure.persistence.models.plugin import PluginPackageModel
@@ -200,6 +201,32 @@ class PluginService:
     def get_skill_run(self, run_id: str) -> dict[str, Any] | None:
         run = self.repository.get_skill_run(run_id)
         return self._skill_run_dict(run) if run else None
+
+    def get_config_schema(self, plugin_id: str) -> dict[str, Any] | None:
+        plugin = self.repository.get(plugin_id)
+        if plugin is None:
+            return None
+        schema_name = (plugin.manifest or {}).get("configSchema")
+        if not schema_name or not plugin.install_path:
+            return {}
+        relative = Path(str(schema_name))
+        if relative.is_absolute() or ".." in relative.parts:
+            raise ValueError("plugin config schema path is unsafe")
+        package_root = Path(plugin.install_path).resolve()
+        schema_path = (package_root / relative).resolve()
+        if package_root not in schema_path.parents:
+            raise ValueError("plugin config schema path is unsafe")
+        if not schema_path.is_file():
+            raise ValueError("plugin config schema file not found")
+        if schema_path.stat().st_size > 256 * 1024:
+            raise ValueError("plugin config schema exceeds 256 KB")
+        try:
+            payload = json.loads(schema_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+            raise ValueError("plugin config schema is not valid JSON") from error
+        if not isinstance(payload, dict):
+            raise TypeError("plugin config schema must be a JSON object")
+        return payload
 
     def list_skill_runs_for_chat_run(
         self,

@@ -35,7 +35,7 @@ def list_plugins(service: PluginService = Depends(get_service)) -> ApiResponse[l
 def validate_manifest(request: PluginManifestRequest, service: PluginService = Depends(get_service)) -> ApiResponse[dict[str, Any]]:  # noqa: B008
     try:
         result = service.validate(request.manifest)
-    except ValueError as error:
+    except (TypeError, ValueError) as error:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
     return ApiResponse.success(result, "manifest valid")
 
@@ -44,7 +44,7 @@ def validate_manifest(request: PluginManifestRequest, service: PluginService = D
 def install_manifest(request: PluginManifestRequest, service: PluginService = Depends(get_service)) -> ApiResponse[dict[str, Any]]:  # noqa: B008
     try:
         result = service.install_manifest(request.manifest)
-    except ValueError as error:
+    except (TypeError, ValueError) as error:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
     return ApiResponse.success(result, "manifest-only plugin installed and disabled")
 
@@ -65,6 +65,17 @@ async def install_package(
 @router.get("/{plugin_id}/skills", response_model=ApiResponse[list[dict[str, Any]]])
 def list_plugin_skills(plugin_id: str, service: PluginService = Depends(get_service)) -> ApiResponse[list[dict[str, Any]]]:  # noqa: B008
     result = service.list_skills(plugin_id)
+    if result is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="plugin not found")
+    return ApiResponse.success(result)
+
+
+@router.get("/{plugin_id}/config-schema", response_model=ApiResponse[dict[str, Any]])
+def get_config_schema(plugin_id: str, service: PluginService = Depends(get_service)) -> ApiResponse[dict[str, Any]]:  # noqa: B008
+    try:
+        result = service.get_config_schema(plugin_id)
+    except (TypeError, ValueError) as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
     if result is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="plugin not found")
     return ApiResponse.success(result)
