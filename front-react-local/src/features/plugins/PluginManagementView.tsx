@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Card, MessagePlugin, Tag } from 'tdesign-react'
 import { CheckCircleIcon, DeleteIcon, ExtensionIcon, UploadIcon } from 'tdesign-icons-react'
-import { deletePlugin, listPluginSkills, listPlugins, setPluginStatus, uploadPluginPackage, type LocalPlugin, type PluginSkill } from '../../api/pluginApi'
+import { deletePlugin, listPluginSkills, listPlugins, listSkillRuns, setPluginStatus, uploadPluginPackage, type LocalPlugin, type PluginSkill, type SkillRun } from '../../api/pluginApi'
 import './plugins.css'
 
 export function PluginManagementView() {
   const [plugins, setPlugins] = useState<LocalPlugin[]>([])
   const [selected, setSelected] = useState<LocalPlugin | null>(null)
   const [skills, setSkills] = useState<PluginSkill[]>([])
+  const [runs, setRuns] = useState<SkillRun[]>([])
   const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -15,8 +16,9 @@ export function PluginManagementView() {
   const refresh = useCallback(async () => {
     setLoading(true)
     try {
-      const items = await listPlugins()
+      const [items, runItems] = await Promise.all([listPlugins(), listSkillRuns()])
       setPlugins(items)
+      setRuns(runItems)
     } catch {
       MessagePlugin.error('插件列表加载失败')
     } finally {
@@ -110,6 +112,8 @@ export function PluginManagementView() {
             <div className="plugin-detail-meta"><span>入口 <code>{selected.entrypoint}</code></span><span>权限 {Object.keys(selected.permissions ?? {}).filter((key) => selected.permissions[key]).join('、') || '无'}</span></div>
             <div className="plugin-skill-heading"><strong>Skills</strong><span>{skills.length} 个</span></div>
             <div className="plugin-skill-list">{skills.map((skill) => <div className="plugin-skill-row" key={skill.id}><CheckCircleIcon /><div><strong>{skill.name}</strong><small>{skill.description || '未提供描述'}</small><code>{skill.tools.length ? skill.tools.join(' · ') : '无工具'}</code></div></div>)}</div>
+            <div className="plugin-audit-heading"><strong>最近运行</strong><span>{runs.filter((run) => run.pluginId === selected.id).length} 条</span></div>
+            <div className="plugin-audit-list">{runs.filter((run) => run.pluginId === selected.id).slice(0, 8).map((run) => <div className="plugin-audit-row" key={run.id}><Tag theme={run.status === 'COMPLETED' ? 'success' : run.status === 'FAILED' || run.status === 'REJECTED' ? 'danger' : 'warning'} variant="light">{run.status}</Tag><span>{run.skillId}</span><small>{run.errorMessage || (run.toolCalls.length ? `${run.toolCalls.length} 次工具调用` : '无工具调用')}</small><code>{run.id.slice(0, 8)}</code></div>)}</div>
           </> : <div className="plugin-detail-placeholder"><ExtensionIcon /><strong>选择一个插件查看详情</strong><span>可在这里启用、禁用或卸载插件。</span></div>}
         </Card>
       </div>

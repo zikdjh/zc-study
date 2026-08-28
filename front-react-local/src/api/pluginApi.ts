@@ -27,6 +27,20 @@ export type LocalPlugin = {
   errorMessage?: string | null
 }
 
+export type SkillRun = {
+  id: string
+  chatRunId?: string | null
+  pluginId: string
+  skillId: string
+  status: string
+  requestedPermissions: string[]
+  toolCalls: Array<Record<string, unknown>>
+  errorMessage?: string | null
+  startedAt?: string | null
+  finishedAt?: string | null
+  createdAt?: string | null
+}
+
 export async function listPlugins(): Promise<LocalPlugin[]> {
   const response = await apiClient.get<ApiResponse<LocalPlugin[]>>('/plugins')
   return response.data.data
@@ -50,5 +64,10 @@ export async function uploadPluginPackage(file: File): Promise<LocalPlugin> {
   const form = new FormData()
   form.append('package', file)
   const response = await apiClient.post<ApiResponse<LocalPlugin>>('/plugins/install-package', form)
+  return response.data.data
+}
+
+export async function listSkillRuns(limit = 50): Promise<SkillRun[]> {
+  const response = await apiClient.get<ApiResponse<SkillRun[]>>('/skill-runs', { params: { limit } })
   return response.data.data
 }

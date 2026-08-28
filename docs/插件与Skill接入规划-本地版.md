@@ -137,7 +137,7 @@ React Local 当前在通用聊天底部提供已启用 Skill 多选入口，并�
 
 - **已完成首批**：`PermissionPolicy`、SkillRun 状态持久化、`WAITING_CONFIRMATION`、确认/拒绝接口、聊天确认字段和 `confirmation.*` / `skill.*` SSE 状态事件。
 - **已完成第二批**：统一 `ToolkitFactory` 和 ZIP 安全导入（staging、路径穿越、文件数量/大小、解压总量、校验和、原子目录落盘）。
-- **剩余工作**：运行审计详情、配置 schema 和插件管理工作区。
+- **剩余工作**：配置 schema、插件升级回滚和更细粒度的审计筛选。
 - 支持本地 ZIP/目录安装、校验、禁用安装、升级和卸载。
 - 新增 SQLite 表、`data/plugins/` 包存储、配置 schema 和运行审计。
 - 完成 React Local 插件管理工作区。

@@ -19,6 +19,13 @@
 .plugin-skill-row div { display: grid; gap: 5px; min-width: 0; }
 .plugin-skill-row small { color: var(--app-text-muted); }
 .plugin-skill-row code { color: var(--app-brand); font-size: 11px; }
+.plugin-audit-heading { display: flex; justify-content: space-between; margin: 24px 0 10px; }
+.plugin-audit-heading span { color: var(--app-text-muted); font-size: 13px; }
+.plugin-audit-list { display: grid; gap: 6px; }
+.plugin-audit-row { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 9px 10px; background: var(--app-surface-muted); border-radius: 6px; font-size: 12px; }
+.plugin-audit-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plugin-audit-row small { min-width: 0; flex: 1; overflow: hidden; color: var(--app-text-muted); text-overflow: ellipsis; white-space: nowrap; }
+.plugin-audit-row code { color: var(--app-text-muted); font-size: 10px; }
 .plugin-empty, .plugin-detail-placeholder { display: grid; min-height: 320px; place-items: center; align-content: center; gap: 8px; color: var(--app-text-muted); text-align: center; }
 .plugin-detail-placeholder svg { width: 38px; height: 38px; margin-bottom: 6px; color: var(--app-brand); }
 @media (max-width: 900px) { .plugin-layout { grid-template-columns: 1fr; } .plugin-management-view > .page-intro { align-items: flex-start; flex-direction: column; } }

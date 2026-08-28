@@ -121,6 +121,11 @@ class PluginRepository:
             statement = select(SkillRunModel).order_by(SkillRunModel.created_at.desc()).limit(limit)
             return [self._skill_run(model) for model in session.scalars(statement).all()]
 
+    def get_skill_run(self, run_id: str) -> SkillRun | None:
+        with self._session_factory() as session:
+            model = session.get(SkillRunModel, run_id)
+            return self._skill_run(model) if model else None
+
     def list_skill_runs_for_chat_run(self, chat_run_id: str) -> list[SkillRun]:
         with self._session_factory() as session:
             statement = (

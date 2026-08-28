@@ -197,6 +197,10 @@ class PluginService:
             for run in self.repository.list_skill_runs(max(1, min(limit, 200)))
         ]
 
+    def get_skill_run(self, run_id: str) -> dict[str, Any] | None:
+        run = self.repository.get_skill_run(run_id)
+        return self._skill_run_dict(run) if run else None
+
     def list_skill_runs_for_chat_run(
         self,
         chat_run_id: str,
