@@ -22,6 +22,8 @@ export type LocalPlugin = {
   tools: string[]
   permissions: Record<string, boolean | string[]>
   configSchema?: string | null
+  checksum?: string | null
+  installPath?: string | null
   errorMessage?: string | null
 }
 
@@ -32,5 +34,21 @@ export async function listPlugins(): Promise<LocalPlugin[]> {
 
 export async function listPluginSkills(pluginId: string): Promise<PluginSkill[]> {
   const response = await apiClient.get<ApiResponse<PluginSkill[]>>(`/plugins/${encodeURIComponent(pluginId)}/skills`)
+  return response.data.data
+}
+
+export async function setPluginStatus(pluginId: string, enabled: boolean): Promise<LocalPlugin> {
+  const response = await apiClient.patch<ApiResponse<LocalPlugin>>(`/plugins/${encodeURIComponent(pluginId)}`, { enabled })
+  return response.data.data
+}
+
+export async function deletePlugin(pluginId: string): Promise<void> {
+  await apiClient.delete(`/plugins/${encodeURIComponent(pluginId)}`)
+}
+
+export async function uploadPluginPackage(file: File): Promise<LocalPlugin> {
+  const form = new FormData()
+  form.append('package', file)
+  const response = await apiClient.post<ApiResponse<LocalPlugin>>('/plugins/install-package', form)
   return response.data.data
 }

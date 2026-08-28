@@ -12,11 +12,13 @@ import {
   ServerIcon,
   SettingIcon,
   FolderOpenIcon,
+  ExtensionIcon,
 } from 'tdesign-icons-react'
 import { ChatView } from './features/chat/ChatView'
 import { LearningModuleView } from './features/learning/LearningModuleView'
 import { ResourceLibraryView } from './features/resources/ResourceLibraryView'
 import { ThemeEditorView } from './features/theme-editor/ThemeEditorView'
+import { PluginManagementView } from './features/plugins/PluginManagementView'
 import { deleteThemeBackground, hydrateThemeBackground, saveThemeBackground } from './themes/themeBackgroundStore'
 import { deleteThemeConfiguration, listCustomThemes, saveThemeConfiguration } from './api/themeApi'
 import { applyTheme, getAvailableThemes, getStoredTheme, saveTheme } from './themes/themeManager'
@@ -29,7 +31,7 @@ const ServiceConfigView = lazy(async () => {
   return { default: module.ServiceConfigView }
 })
 
-type ViewKey = 'chat' | 'learning' | 'resources' | 'services' | 'settings' | 'theme-editor'
+type ViewKey = 'chat' | 'learning' | 'resources' | 'services' | 'plugins' | 'settings' | 'theme-editor'
 
 type NavigationItem = {
   value: ViewKey
@@ -42,6 +44,7 @@ const navigation: NavigationItem[] = [
   { value: 'learning', label: '学习任务', icon: <BookOpenIcon /> },
   { value: 'resources', label: '资源库', icon: <FolderOpenIcon /> },
   { value: 'services', label: '服务配置', icon: <ServerIcon /> },
+  { value: 'plugins', label: '插件与 Skill', icon: <ExtensionIcon /> },
   { value: 'settings', label: '偏好设置', icon: <SettingIcon /> },
   { value: 'theme-editor', label: '主题编辑', icon: <PaletteIcon /> },
 ]
@@ -223,6 +226,7 @@ function App() {
                     <ServiceConfigView />
                   </Suspense>
                 )}
+                {activeView === 'plugins' && <PluginManagementView />}
                 {activeView === 'settings' && (
                   <SettingsView themes={themes} themeId={themeId} currentTheme={currentTheme} onSelectTheme={selectTheme} onOpenEditor={() => setActiveView('theme-editor')} />
                 )}

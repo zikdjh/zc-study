@@ -1,0 +1,24 @@
+.plugin-management-view { display: grid; gap: 22px; }
+.plugin-management-view > .page-intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; }
+.plugin-layout { display: grid; grid-template-columns: minmax(300px, 0.9fr) minmax(0, 1.4fr); gap: 18px; align-items: start; }
+.plugin-list-card, .plugin-detail-card { min-height: 440px; }
+.plugin-count, .plugin-skill-heading span { color: var(--app-text-muted); font-size: 13px; }
+.plugin-list { display: grid; gap: 8px; }
+.plugin-row { display: flex; width: 100%; min-width: 0; align-items: center; gap: 12px; padding: 12px; color: var(--app-text); text-align: left; background: transparent; border: 1px solid transparent; border-radius: 8px; cursor: pointer; }
+.plugin-row:hover, .plugin-row.is-selected { background: color-mix(in srgb, var(--app-brand) 7%, var(--app-surface)); border-color: color-mix(in srgb, var(--app-brand) 25%, var(--app-border)); }
+.plugin-row-icon { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; color: var(--app-brand); background: var(--app-surface-muted); border-radius: 8px; }
+.plugin-row-copy { display: grid; min-width: 0; flex: 1; gap: 4px; }
+.plugin-row-copy strong, .plugin-row-copy small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plugin-row-copy small, .plugin-detail-id, .plugin-detail-meta { color: var(--app-text-muted); font-size: 12px; }
+.plugin-detail-actions { display: flex; align-items: center; gap: 6px; }
+.plugin-detail-meta { display: flex; flex-wrap: wrap; gap: 18px; padding: 14px 0; border-bottom: 1px solid var(--app-border); }
+.plugin-skill-heading { display: flex; justify-content: space-between; margin: 22px 0 10px; }
+.plugin-skill-list { display: grid; gap: 8px; }
+.plugin-skill-row { display: flex; gap: 10px; padding: 12px; background: var(--app-surface-muted); border-radius: 8px; }
+.plugin-skill-row > svg { flex: 0 0 auto; margin-top: 2px; color: var(--app-success); }
+.plugin-skill-row div { display: grid; gap: 5px; min-width: 0; }
+.plugin-skill-row small { color: var(--app-text-muted); }
+.plugin-skill-row code { color: var(--app-brand); font-size: 11px; }
+.plugin-empty, .plugin-detail-placeholder { display: grid; min-height: 320px; place-items: center; align-content: center; gap: 8px; color: var(--app-text-muted); text-align: center; }
+.plugin-detail-placeholder svg { width: 38px; height: 38px; margin-bottom: 6px; color: var(--app-brand); }
+@media (max-width: 900px) { .plugin-layout { grid-template-columns: 1fr; } .plugin-management-view > .page-intro { align-items: flex-start; flex-direction: column; } }

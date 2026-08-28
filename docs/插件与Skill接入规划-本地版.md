@@ -6,7 +6,7 @@
 
 ## 1. 目标与边界
 
-Local 版增加可启停、可配置的插件与 Skill 扩展能力，让通用聊天和学习模块按需获得新的工作流、工具和资源处理能力。当前已落地 manifest-only 注册链路；本地 ZIP/目录安装属于下一阶段。项目内扩展必须通过 Local Registry 注册并经过权限校验，不直接复用 Codex 的 `.codex/skills` 或其它开发工具目录。
+Local 版增加可启停、可配置的插件与 Skill 扩展能力，让通用聊天和学习模块按需获得新的工作流、工具和资源处理能力。当前已落地 manifest-only 注册链路与 ZIP 安全导入；项目内扩展必须通过 Local Registry 注册并经过权限校验，不直接复用 Codex 的 `.codex/skills` 或其它开发工具目录。
 
 - **Skill** 是任务说明、提示词模板、输入输出约束和工作流编排，不默认包含任意 Python 代码。
 - **插件** 是 Skill、工具适配器、配置 schema 和静态资源的可安装包；插件不能绕过端口直接访问 SQLite、Zvec、DiskCache、本地文件或 API Key。
@@ -109,7 +109,8 @@ SQLite 是插件状态、权限和运行审计的唯一真源；manifest、schem
 ## 7. API 与前端工作区
 
 - `GET /api/plugins`：插件列表、状态、版本、权限摘要和错误状态。
-- `POST /api/plugins/install`：当前接收 manifest-only JSON，校验后以禁用状态写入 SQLite；ZIP/目录导入在 P2 实现。
+- `POST /api/plugins/install`：接收 manifest-only JSON，校验后以禁用状态写入 SQLite。
+- `POST /api/plugins/install-package`：接收 ZIP，完成 staging 安全校验后原子安装并以禁用状态写入 SQLite。
 - `PATCH /api/plugins/{id}`：启用、禁用或切换版本。
 - `DELETE /api/plugins/{id}`：卸载并保留已有运行审计。
 - `GET /api/plugins/{id}/skills`：查看 Skill、输入输出约束和工具白名单。
