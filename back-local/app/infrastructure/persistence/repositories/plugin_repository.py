@@ -56,6 +56,19 @@ class PluginRepository:
             session.refresh(model)
             return model
 
+    def update_artifact(
+        self, plugin_id: str, *, checksum: str, install_path: str
+    ) -> PluginPackageModel | None:
+        with self._session_factory.begin() as session:
+            model = session.get(PluginPackageModel, plugin_id)
+            if model is None:
+                return None
+            model.checksum = checksum
+            model.install_path = install_path
+            session.flush()
+            session.refresh(model)
+            return model
+
     def set_status(self, plugin_id: str, status: str) -> PluginPackageModel | None:
         with self._session_factory.begin() as session:
             model = session.get(PluginPackageModel, plugin_id)

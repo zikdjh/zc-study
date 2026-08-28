@@ -2,18 +2,26 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 from typing import Any
 
 from app.infrastructure.persistence.models.plugin import PluginPackageModel
 from app.infrastructure.persistence.repositories.plugin_repository import PluginRepository
 from app.infrastructure.plugins.manifest_validator import ManifestValidator
+from app.infrastructure.plugins.package_store import PluginPackageStore
 
 
 class PluginService:
-    def __init__(self, repository: PluginRepository, validator: ManifestValidator) -> None:
+    def __init__(
+        self,
+        repository: PluginRepository,
+        validator: ManifestValidator,
+        package_store: PluginPackageStore | None = None,
+    ) -> None:
         self.repository = repository
         self.validator = validator
+        self.package_store = package_store or PluginPackageStore()
 
     def validate(self, payload: dict[str, Any]) -> dict[str, Any]:
         return self.validator.validate(payload)
@@ -63,6 +71,28 @@ class PluginService:
         if existing is not None and existing.version == manifest["version"]:
             raise ValueError("plugin with the same id and version is already installed")
         return self._to_dict(self.repository.save_manifest(manifest, status="DISABLED"))
+
+    def install_zip(self, payload: bytes, filename: str) -> dict[str, Any]:
+        artifact, destination = self.package_store.install_zip(payload, filename)
+        try:
+            manifest = json.loads((destination / "plugin.json").read_text(encoding="utf-8"))
+            validated = self.validator.validate(manifest)
+            result = self.install_manifest(validated)
+            self.repository.update_artifact(
+                validated["id"],
+                checksum=artifact["checksum"],
+                install_path=artifact["installPath"],
+            )
+            return {
+                **result,
+                "checksum": artifact["checksum"],
+                "installPath": artifact["installPath"],
+            }
+        except Exception:
+            import shutil
+
+            shutil.rmtree(destination, ignore_errors=True)
+            raise
 
     def set_status(self, plugin_id: str, enabled: bool) -> dict[str, Any] | None:
         model = self.repository.set_status(plugin_id, "ENABLED" if enabled else "DISABLED")
@@ -187,7 +217,7 @@ class PluginService:
     @staticmethod
     def _to_dict(model: PluginPackageModel) -> dict[str, Any]:
         manifest = model.manifest or {}
-        return {"id": model.id, "name": model.name, "version": model.version, "apiVersion": model.api_version, "entrypoint": model.entrypoint, "status": model.status, "skills": manifest.get("skills", []), "tools": manifest.get("tools", []), "permissions": manifest.get("permissions", {}), "configSchema": manifest.get("configSchema"), "errorMessage": model.error_message, "createdAt": model.created_at, "updatedAt": model.updated_at}
+        return {"id": model.id, "name": model.name, "version": model.version, "apiVersion": model.api_version, "entrypoint": model.entrypoint, "status": model.status, "skills": manifest.get("skills", []), "tools": manifest.get("tools", []), "permissions": manifest.get("permissions", {}), "configSchema": manifest.get("configSchema"), "checksum": model.checksum, "installPath": model.install_path, "errorMessage": model.error_message, "createdAt": model.created_at, "updatedAt": model.updated_at}
 
     @staticmethod
     def _skill_run_dict(run: Any) -> dict[str, Any]:

@@ -52,6 +52,7 @@ from app.infrastructure.persistence.repositories.system_setting_repository impor
 )
 from app.infrastructure.persistence.repositories.theme_repository import SqliteThemeRepository
 from app.infrastructure.plugins.manifest_validator import ManifestValidator
+from app.infrastructure.plugins.package_store import PluginPackageStore
 from app.infrastructure.providers import (
     ModelRuntimeFactory,
     SiliconFlowEmbeddingAdapter,
@@ -106,6 +107,7 @@ resource_tool_service = ResourceToolService(resource_service, ocr_tool_service)
 plugin_service = PluginService(
     PluginRepository(create_session_factory(engine)),
     ManifestValidator(),
+    PluginPackageStore(),
 )
 plugin_service.ensure_builtin_skills()
 chat_repository = ChatRepository(create_session_factory(engine))

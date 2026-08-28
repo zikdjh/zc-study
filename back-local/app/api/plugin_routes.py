@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from pydantic import BaseModel, Field
 
 from app.api.response import ApiResponse
@@ -47,6 +47,19 @@ def install_manifest(request: PluginManifestRequest, service: PluginService = De
     except ValueError as error:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
     return ApiResponse.success(result, "manifest-only plugin installed and disabled")
+
+
+@router.post("/install-package", response_model=ApiResponse[dict[str, Any]], status_code=status.HTTP_201_CREATED)
+async def install_package(
+    package: UploadFile = File(...),  # noqa: B008
+    service: PluginService = Depends(get_service),  # noqa: B008
+) -> ApiResponse[dict[str, Any]]:
+    try:
+        payload = await package.read(service.package_store.MAX_ARCHIVE_BYTES + 1)
+        result = service.install_zip(payload, package.filename or "plugin.zip")
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+    return ApiResponse.success(result, "plugin package installed and disabled")
 
 
 @router.get("/{plugin_id}/skills", response_model=ApiResponse[list[dict[str, Any]]])
